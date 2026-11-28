@@ -2,10 +2,22 @@
 
 全部 notable 变更按版本倒序记录。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [未发布]
+## [0.2.69] — 2026-11-29
 
 ### 修复
-- **记忆注入开启时 11128 必现**（对策一锚点被抢，v0.2.47 记忆功能上线起存在）：记忆注入把「【用户长期记忆】」system 插到 messages 最前，而 `apply_channel_lead_in` 只检查第一条 system——它不以第三方指纹开头即直接返回，真正的指纹 system（如 "You are … powered by …"）被记忆块挡住漏检、拿不到中性导语，11128 渠道拒绝必现；关闭记忆注入即消失（开关成了伪装成配置项的临时解）。现在逐条扫描全部 system，凡指纹开头的都加导语；豆包扫码登录同批修复（对齐 doubao2api：Web aid 497858 + ttwid/csrf 暖会话 + redirect 链逐跳收 Cookie）。
+- **记忆注入开启时 11128 必现**（对策一锚点被抢，v0.2.47 记忆功能上线起存在）：记忆注入把「【用户长期记忆】」system 插到 messages 最前，而 `apply_channel_lead_in` 只检查第一条 system——它不以第三方指纹开头即直接返回，真正的指纹 system（如 "You are … powered by …"）被记忆块挡住漏检、拿不到中性导语，11128 渠道拒绝必现；关闭记忆注入即消失（开关成了伪装成配置项的临时解）。现在逐条扫描全部 system，凡指纹开头的都加导语。
+- **豆包扫码登录确认阶段丢会话**：裸调 get_qrcode（aid=582478）缺 ttwid/csrf 暖会话，二维码能出但确认阶段必失败。对齐 doubao2api：Web aid 497858 + 首页/csrf 端点暖会话 + get_qrcode/check_qrconnect 带 X-Tt-Passport-Csrf-Token 头 + redirect 链逐跳（10 跳、allow_redirects=False）收 Cookie；票据改为 JSON 状态 `{"token","csrf","cookies"}`。
+
+### 增强（手机连接大版本）
+- **全池多账号上线**：健康 workbuddy 国内泳道账号逐个注册独立 edge-sync 设备（按 uid 持久化设备身份，15s 监督线程同步池成员变化）——手机用池里**任意**账号登录都能看到并连上 wbspy，不再是单账号专属。
+- **上游报错拦截转 AI 回复**：`conversations:send` 捕获 chat_failover 异常，按类型（登录态失效/额度耗尽/渠道审查/全池冷却）转成一句人话 AI 回复发给手机，不再满屏红；真实错误照常落服务端日志留痕。
+- **指令异步派发 + 回执 outbox**：chat 生成、冷模型目录等长耗时 handler 不再堵心跳泵（此前服务端踢线 Errno 104，手机端「电脑端未响应」）；回执经 outbox 由泵线程统一发布（`_request` 非线程安全，旁路线程直发会抢帧）；连接建立即后台预热模型目录。
+- **设备注销**：worker 退出时 `set_remote_view(flag=0)`，手机设备选择器不再堆积僵尸离线设备；设备名按账号区分（主机名·账号标签）。
+- **补齐原始 edge-sync 默认指令面**（6 → 18 个）：`wb:conversations:list/get/request`（用签到历史合成会话列表）、`session.create`（uuid 会话）、`task`（后台跑全渠道自动化）、`wb:workspaces:list`、`wb:artifacts:list`/`wb:skills:installed`/`wb:experts:list`（如实报空）、`wb:config:preference/set`（只读口径）、`remote`（supported:false）——手机下发协议观测全集不再落入「不支持」失败通道。
+- **调试日志可见手机流量**：`conversations:send` 成功/拦截均发调试环条目（status/耗时/摘要），调试 tab 不再「实时日志 99+ 调试一条没有」；无 replyChannel 的 30s 探测帧静默处理，不再刷屏。
+
+### 其他
+- 测试基建：best-IP 优选缓存按用例隔离（v0.2.68 缓存落真实 `~/.wbspy` 污染 DoH 测试导致 CI 挂）；豆包测试对齐新协议。
 
 ## [0.2.68] — 2026-11-22
 
