@@ -835,6 +835,44 @@ def create_app(pool: AccountPool, api_key: str = "") -> FastAPI:
                 fb = None
             if fb is not None:
                 return fb
+            # 上游报错拦截转 AI 回复（用户口径：「不想看见一片红」）：容灾也
+            # 失败时不再返回错误 JSON，而是 200 + 一条 assistant 消息说明原因
+            # （config gateway.errors_as_reply，默认开；SSE 请求回 SSE 块）。
+            # 服务端日志与统计照常留痕（上面 _gw_log / LEDGER 已落）。
+            if (load_config().get("gateway") or {}).get("errors_as_reply", True):
+                from .edge_sync import _friendly_upstream_reason
+                text = (f"抱歉，这条消息没能送达——{_friendly_upstream_reason(exc)}。"
+                        "请稍等片刻再发一次；如果连续失败，"
+                        "可以到 wbspy 面板的账号页看看账号状态。")
+                _gw_log(f"上游错误已转 AI 回复发给客户端：{model} {exc.code}")
+                cid = f"chatcmpl-err-{int(time.time())}"
+                if raw.get("stream"):
+                    import json as _json
+
+                    def sse():
+                        chunk = {"id": cid, "object": "chat.completion.chunk",
+                                 "model": model,
+                                 "choices": [{"index": 0, "delta":
+                                              {"role": "assistant",
+                                               "content": text},
+                                              "finish_reason": None}]}
+                        yield f"data: {_json.dumps(chunk, ensure_ascii=False)}\n\n"
+                        yield ("data: {\"id\": \"%s\", \"object\": "
+                               "\"chat.completion.chunk\", \"choices\": "
+                               "[{\"index\": 0, \"delta\": {}, "
+                               "\"finish_reason\": \"stop\"}]}\n\n" % cid)
+                        yield "data: [DONE]\n\n"
+                    return StreamingResponse(sse(), media_type="text/event-stream")
+                return JSONResponse({
+                    "id": cid, "object": "chat.completion", "created":
+                    int(time.time()), "model": model,
+                    "choices": [{"index": 0, "message":
+                                 {"role": "assistant", "content": text},
+                                 "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 0, "completion_tokens": 0,
+                              "total_tokens": 0},
+                    "wbspy": {"upstream_error": exc.code},
+                })
             return _error(exc)
         return _finish_chat(doc, resp, model)
 

@@ -2,6 +2,13 @@
 
 全部 notable 变更按版本倒序记录。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.2.71] — 2026-11-29
+
+### 增强
+- **上游报错拦截转 AI 回复（网关全量生效）**：`/v1/chat/completions` 上游失败且容灾也失败时，不再返回错误 JSON（客户端一片红），而是 200 + 一条 assistant 消息说明人话原因（SSE 请求回 SSE 块 + [DONE]）；`config gateway.errors_as_reply` 默认开，关掉恢复旧行为。服务端日志与 7 日错误率统计照常留痕。手机指令通道（conversations:send）此前已实现同一口径。
+- **云端会话客户端**（`cloud_sessions.py`）：短信验证码换 `azp=console` token（28 天，可自动续期）+ 会话 CRUD（get/batch-get/session/create/delete，与桌面端 5.11.6 平权）。接口逆向详见 docs/mobile-app-protocol.md §9。
+- **手机对话全文日志开关**：`config gateway.mobile_log_full` 开启后实时日志记手机问/AI 答全文（默认关，只记 40 字摘要）。
+
 ## [0.2.70] — 2026-11-29
 
 ### 修复

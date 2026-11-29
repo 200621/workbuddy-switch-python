@@ -1178,6 +1178,92 @@ class TestGatewayModels(unittest.TestCase):
             self.assertEqual(seen[-1], "auto", mid)
 
 
+
+def _disable_errors_as_reply():
+    """旧行为用例：临时关闭「上游错误转 AI 回复」（新默认开，避免一片红）。"""
+    from wbspy.store import load_config, save_config
+    cfg = load_config()
+    cfg.setdefault("gateway", {})["errors_as_reply"] = False
+    save_config(cfg)
+
+
+def _restore_errors_as_reply():
+    from wbspy.store import load_config, save_config
+    cfg = load_config()
+    cfg.setdefault("gateway", {}).pop("errors_as_reply", None)
+    save_config(cfg)
+
+
+class TestGatewayErrorsAsReply(unittest.TestCase):
+    """上游报错拦截转 AI 回复（用户口径「不想看见一片红」）。"""
+
+    def _client(self):
+        from unittest.mock import patch
+        from fastapi.testclient import TestClient
+        from wbspy.gateway import create_app
+        from wbspy.pool import AccountPool
+        from wbspy.upstream import UpstreamError
+        pool = AccountPool([])
+        app = create_app(pool, api_key="")
+        exc = UpstreamError(503, "no_available_accounts", "全池冷却")
+        return TestClient(app), pool, exc
+
+    def test_non_stream_error_becomes_reply(self):
+        c, pool, exc = self._client()
+        with patch.object(pool, "chat_failover", side_effect=exc), \
+             patch.object(pool, "models", return_value=[]), \
+             patch("wbspy.gateway.aggregate.models", return_value=[]):
+            r = c.post("/v1/chat/completions", json={
+                "model": "workbuddy:fast",
+                "messages": [{"role": "user", "content": "hi"}]})
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertEqual(body["object"], "chat.completion")
+        content = body["choices"][0]["message"]["content"]
+        self.assertIn("没能送达", content)
+        self.assertIn("冷却", content)
+        self.assertEqual(body["wbspy"]["upstream_error"], "no_available_accounts")
+
+    def test_stream_error_becomes_sse_reply(self):
+        c, pool, exc = self._client()
+        with patch.object(pool, "chat_failover", side_effect=exc), \
+             patch.object(pool, "models", return_value=[]), \
+             patch("wbspy.gateway.aggregate.models", return_value=[]):
+            r = c.post("/v1/chat/completions", json={
+                "model": "workbuddy:fast",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": True})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("text/event-stream", r.headers.get("content-type", ""))
+        self.assertIn("没能送达", r.text)
+        self.assertIn("[DONE]", r.text)
+
+    def test_config_off_restores_error_json(self):
+        from unittest.mock import patch
+        from wbspy.store import load_config, save_config
+        cfg = load_config()
+        old = (cfg.get("gateway") or {}).get("errors_as_reply")
+        c, pool, exc = self._client()
+        try:
+            cfg.setdefault("gateway", {})["errors_as_reply"] = False
+            save_config(cfg)
+            with patch.object(pool, "chat_failover", side_effect=exc), \
+                 patch.object(pool, "models", return_value=[]), \
+                 patch("wbspy.gateway.aggregate.models", return_value=[]):
+                r = c.post("/v1/chat/completions", json={
+                    "model": "workbuddy:fast",
+                    "messages": [{"role": "user", "content": "hi"}]})
+            self.assertEqual(r.status_code, 503)
+            self.assertIn("error", r.json())
+        finally:
+            cfg = load_config()
+            if old is None:
+                cfg.setdefault("gateway", {}).pop("errors_as_reply", None)
+            else:
+                cfg["gateway"]["errors_as_reply"] = old
+            save_config(cfg)
+
+
 class TestGatewayKey(unittest.TestCase):
     """网关访问密钥：内置默认 workbuddy + 网页改密钥热生效。"""
 
@@ -1807,6 +1893,8 @@ class TestGatewayLogging(unittest.TestCase):
     """网关日志接线：401 鉴权失败、对话成败、换号/续期事件进网页日志抽屉。"""
 
     def test_auth_fail_and_chat_logged(self):
+        _disable_errors_as_reply()
+        self.addCleanup(_restore_errors_as_reply)
         """密钥不匹配 401 进调试日志（req_log）；对话失败进运行日志（/api/logs）。"""
         from unittest.mock import patch
         from fastapi.testclient import TestClient
@@ -1834,6 +1922,8 @@ class TestGatewayLogging(unittest.TestCase):
         self.assertIn("no_available_accounts", app2.state.auto_log[-1])
 
     def test_chat_fail_log_keeps_full_annotation(self):
+        _disable_errors_as_reply()
+        self.addCleanup(_restore_errors_as_reply)
         """对话失败日志不再把 11128 注解砍成半句——[:160] 曾把消息尾部的
         留存路径、建议、「换账号无效」真相全砍掉，用户看到的是话说一半。"""
         from unittest.mock import patch
@@ -2232,6 +2322,8 @@ class TestFailoverBoundaries(unittest.TestCase):
         self.assertEqual(called, ["m0"])           # 只试 1 个号，原样抛给客户端
 
     def test_auth_error_neutralized_for_clients(self):
+        _disable_errors_as_reply()
+        self.addCleanup(_restore_errors_as_reply)
         """上游凭据失效全池换号失败后：对外 503 + 中性文案，绝不提「密钥/凭据」。"""
         from unittest.mock import MagicMock, patch
         from fastapi.testclient import TestClient
@@ -2610,6 +2702,8 @@ class TestVisionSwitch(unittest.TestCase):
         self.assertNotIn("input", data["cline:claude-x"])     # 越权代言不许
 
     def test_vision_off_strips_images_and_hides_input(self):
+        _disable_errors_as_reply()
+        self.addCleanup(_restore_errors_as_reply)
         from unittest.mock import MagicMock, patch
         pool = self._pool()
         rows = [{"id": "workbuddy:hy3", "name": "Hy3", "region": "cn"}]
@@ -3796,6 +3890,8 @@ class TestLifesaverRefresh(unittest.TestCase):
         self.assertEqual(got_doc.token, "fresh")     # 救活后成功，不再 503
 
     def test_503_message_guides_user(self):
+        _disable_errors_as_reply()
+        self.addCleanup(_restore_errors_as_reply)
         from unittest.mock import patch
         from wbspy.gateway import create_app
         from fastapi.testclient import TestClient
@@ -5562,6 +5658,8 @@ class TestFallbackGroups(unittest.TestCase):
     def test_no_group_no_fallback(self):
         """未配置容灾组 → 保持原行为直接报错，不乱降级。"""
         c, app = self._app()
+        _disable_errors_as_reply()
+        self.addCleanup(_restore_errors_as_reply)
         from wbspy.upstream import UpstreamError
         pool = app.state.pool
         pool.chat_failover = Mock(
@@ -5665,6 +5763,8 @@ class TestFallbackHardening(unittest.TestCase):
     def test_fallback_internal_error_returns_original(self):
         """容灾内部异常 → 按原 UpstreamError 返回，绝不 500。"""
         c, app = self._app()
+        _disable_errors_as_reply()
+        self.addCleanup(_restore_errors_as_reply)
         from wbspy.upstream import UpstreamError
         pool = app.state.pool
         pool.chat_failover = Mock(
@@ -5681,6 +5781,8 @@ class TestFallbackHardening(unittest.TestCase):
     def test_aggregate_catalog_crash_skips_third_layer(self):
         """聚合目录抛异常 → 第三层跳过，仍按原错误返回。"""
         c, app = self._app()
+        _disable_errors_as_reply()
+        self.addCleanup(_restore_errors_as_reply)
         from wbspy.upstream import UpstreamError
         pool = app.state.pool
         pool.chat_failover = Mock(
