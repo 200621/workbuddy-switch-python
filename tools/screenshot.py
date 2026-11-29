@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # tab id → (截图文件名, README 说明)。顺序即 README 展示顺序。
 # login 单独做头图，不进网格。
 TABS: dict[str, tuple[str, str]] = {
+    "dash":      ("dash.png",      "概览（池健康 / 今日请求 / 服务状态）"),
     "accounts":  ("accounts.png",  "账号池（优先级策略 + 健康总览）"),
     "auto":      ("auto.png",      "积分自动化（托管节奏 + 运行历史）"),
     "gateway":   ("gateway.png",   "OpenAI 兼容网关"),
@@ -34,6 +35,7 @@ TABS: dict[str, tuple[str, str]] = {
     "hide":      ("hide.png",      "屏蔽（对话渠道一键下架）"),
     "changelog": ("changelog.png", "更新日志"),
     "diag":      ("diag.png",      "诊断"),
+    "lite":      ("lite.png",      "瘦客户端 /lite（手机友好三屏）"),
 }
 HERO = ("login", "login.png", "登录渠道墙（13 家渠道扫码登录）")
 
@@ -92,7 +94,14 @@ def take_shots(base_url: str, out_dir: Path) -> list[str]:
         # 头图：登录渠道墙
         shoot("login", HERO[1])
         for tab_id, (filename, _cap) in TABS.items():
-            if tab_id == "log_drawer":                # 悬浮抽屉：点 📜 唤出
+            if tab_id == "lite":                      # 瘦客户端：独立页面 + 手机视口
+                page.set_viewport_size({"width": 420, "height": 800})
+                page.goto(base_url + "/lite", wait_until="networkidle")
+                page.wait_for_timeout(1500)
+                page.screenshot(path=str(out_dir / filename))
+                done.append(filename)
+                print(f"  ✓ {filename}")
+            elif tab_id == "log_drawer":                # 悬浮抽屉：点 📜 唤出
                 page.click("#logFab")
                 page.wait_for_timeout(700)
                 page.screenshot(path=str(out_dir / filename))

@@ -22,15 +22,17 @@
 
 | | |
 |---|---|
-| [![账号池（优先级策略 + 健康总览）](docs/screenshots/accounts.png)](docs/screenshots/accounts.png) | [![积分自动化（托管节奏 + 运行历史）](docs/screenshots/auto.png)](docs/screenshots/auto.png) |
-| [![OpenAI 兼容网关](docs/screenshots/gateway.png)](docs/screenshots/gateway.png) | [![全局日志抽屉（实时/历史/调试，任意页面右下角唤出）](docs/screenshots/log_drawer.png)](docs/screenshots/log_drawer.png) |
-| [![我的模型（聚合目录）](docs/screenshots/models.png)](docs/screenshots/models.png) | [![桌面切换](docs/screenshots/switch.png)](docs/screenshots/switch.png) |
-| [![屏蔽（对话渠道一键下架）](docs/screenshots/hide.png)](docs/screenshots/hide.png) | [![更新日志](docs/screenshots/changelog.png)](docs/screenshots/changelog.png) |
-| [![诊断](docs/screenshots/diag.png)](docs/screenshots/diag.png) |  |
+| [![概览（池健康 / 今日请求 / 服务状态）](docs/screenshots/dash.png)](docs/screenshots/dash.png) | [![账号池（优先级策略 + 健康总览）](docs/screenshots/accounts.png)](docs/screenshots/accounts.png) |
+| [![积分自动化（托管节奏 + 运行历史）](docs/screenshots/auto.png)](docs/screenshots/auto.png) | [![OpenAI 兼容网关](docs/screenshots/gateway.png)](docs/screenshots/gateway.png) |
+| [![全局日志抽屉（实时/历史/调试，任意页面右下角唤出）](docs/screenshots/log_drawer.png)](docs/screenshots/log_drawer.png) | [![我的模型（聚合目录）](docs/screenshots/models.png)](docs/screenshots/models.png) |
+| [![桌面切换](docs/screenshots/switch.png)](docs/screenshots/switch.png) | [![屏蔽（对话渠道一键下架）](docs/screenshots/hide.png)](docs/screenshots/hide.png) |
+| [![更新日志](docs/screenshots/changelog.png)](docs/screenshots/changelog.png) | [![诊断](docs/screenshots/diag.png)](docs/screenshots/diag.png) |
+| [![瘦客户端 /lite（手机友好三屏）](docs/screenshots/lite.png)](docs/screenshots/lite.png) |  |
 
-*登录渠道墙（13 家渠道扫码登录） · 账号池（优先级策略 + 健康总览） · 积分自动化（托管节奏 + 运行历史） · OpenAI 兼容网关 · 全局日志抽屉（实时/历史/调试，任意页面右下角唤出） · 我的模型（聚合目录） · 桌面切换 · 屏蔽（对话渠道一键下架） · 更新日志 · 诊断。以上为演示数据截图。*
+*登录渠道墙（13 家渠道扫码登录） · 概览（池健康 / 今日请求 / 服务状态） · 账号池（优先级策略 + 健康总览） · 积分自动化（托管节奏 + 运行历史） · OpenAI 兼容网关 · 全局日志抽屉（实时/历史/调试，任意页面右下角唤出） · 我的模型（聚合目录） · 桌面切换 · 屏蔽（对话渠道一键下架） · 更新日志 · 诊断 · 瘦客户端 /lite（手机友好三屏）。以上为演示数据截图。*
 
 <!-- screenshots:end -->
+
 
 
 
