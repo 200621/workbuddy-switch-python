@@ -1,0 +1,13 @@
+[Unit]
+Description=wbspy gateway daily update timer
+
+[Timer]
+# 每天凌晨 4:00 执行；加 0-5 分钟随机抖动，避免整点集中请求
+OnCalendar=*-*-* 04:00:00
+RandomizedDelaySec=300
+# 关机错过则开机后补跑
+Persistent=true
+Unit=wbspy-update.service
+
+[Install]
+WantedBy=timers.target

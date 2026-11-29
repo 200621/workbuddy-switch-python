@@ -1,0 +1,9 @@
+[Unit]
+Description=wbspy gateway daily update check
+Documentation=https://github.com/yingfing/workbuddy-switch-python
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/wbspy-update-check.sh
+# 单次运行最长 15 分钟（fetch 重试预算约 10 分钟）
+TimeoutStartSec=900
