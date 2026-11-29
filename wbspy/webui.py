@@ -1292,7 +1292,7 @@ def create_web_app(pool: AccountPool, api_key: str = "", port: int | None = None
             cfg.setdefault("gateway", {})["memory_inject"] = mem
             app.state.gw_memory = mem
             result["memory_inject"] = mem
-            _log("记忆注入：" + ("已开启——workbuddy 泳道对话自动携带该账号的服务端记忆。"
+            _log("记忆注入：" + ("已开启——workbuddy 泳道对话自动合并注入账号池全部账号的服务端记忆（每段标注来源账号）。"
                                  if mem else "已关闭——对话不再注入记忆。"))
 
         if "fallback_groups" in body:

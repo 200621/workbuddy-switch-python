@@ -555,7 +555,7 @@ th{text-transform:uppercase;font-size:10.5px;letter-spacing:.6px}
 
       <div class="gwSec">
         <div class="gwTitle">记忆注入 <button class="btn sm" id="memSwitch" onclick="memSwitchToggle()">…</button></div>
-        <span class="qmark" data-tip="记忆开关：开启后 workbuddy 泳道对话自动拉取该账号在服务端的长期记忆（手机 App「记忆」同源，含工作背景/近期动态等），以 system 消息注入上下文——手机端让 AI「记住」的事在 API 调用里也生效。快照缓存 10 分钟，与桌面端同步节奏一致；拉取失败静默跳过不阻塞对话。响应头 <code>X-Wbspy-Memory</code> 标注注入版本。立即生效。" tabindex="0">?</span>
+        <span class="qmark" data-tip="记忆开关：开启后 workbuddy 泳道对话自动拉取账号池全部账号的服务端长期记忆并合并注入（每段标注来源账号）（手机 App「记忆」同源，含工作背景/近期动态等），以 system 消息注入上下文——手机端让 AI「记住」的事在 API 调用里也生效。快照缓存 10 分钟，与桌面端同步节奏一致；拉取失败静默跳过不阻塞对话。响应头 <code>X-Wbspy-Memory</code> 标注注入版本。立即生效。" tabindex="0">?</span>
       </div>
 
       <div class="gwSec">
@@ -2020,7 +2020,7 @@ async function memSwitchToggle() {
   gwState.memory_inject = !!r.data.memory_inject;
   paintMemSwitch();
   toast(gwState.memory_inject
-    ? '记忆注入已开启——对话自动携带账号长期记忆（立即生效）'
+    ? '记忆注入已开启——对话合并注入全部账号的长期记忆（立即生效）'
     : '记忆注入已关闭——对话不再注入记忆（立即生效）');
 }
 
