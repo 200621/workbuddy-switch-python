@@ -322,6 +322,15 @@ def make_default_handlers(pool, log: Callable[[str], None] = print,
     def automations_list(cmd: dict) -> dict:
         return {"success": True, "automations": []}
 
+    def _full_log() -> bool:
+        """config gateway.mobile_log_full：实时日志记手机对话全文（默认关）。"""
+        from .store import load_config
+        try:
+            return bool((load_config().get("gateway") or {})
+                        .get("mobile_log_full"))
+        except Exception:
+            return False
+
     def conversations_send(cmd: dict) -> dict:
         args = (cmd.get("args") or [{}])[0] if cmd.get("args") else {}
         if isinstance(args, dict):
@@ -347,6 +356,8 @@ def make_default_handlers(pool, log: Callable[[str], None] = print,
             # 免得客户端满屏红。原错误仍照常写进服务端日志留痕。
             reason = _friendly_upstream_reason(exc)
             log(f"[mobile] 会话失败（已转为回复）：{exc}")
+            if _full_log():
+                log(f"[mobile] 问（全文，送达失败）：{text}")
             if dbg:
                 dbg({"ip": "mobile", "method": "MOBILE",
                      "path": "conversations:send",
@@ -366,6 +377,9 @@ def make_default_handlers(pool, log: Callable[[str], None] = print,
         except (KeyError, IndexError, TypeError):
             content = str(body)[:500]
         log(f"[mobile] 会话消息：「{doc.label()}」{len(content)} 字")
+        if _full_log():
+            log(f"[mobile] 问（全文）：{text}")
+            log(f"[mobile] 答（全文）：{content}")
         if dbg:
             dbg({"ip": "mobile", "method": "MOBILE",
                  "path": "conversations:send", "status": 200,

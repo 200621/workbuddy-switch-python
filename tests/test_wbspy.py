@@ -4640,6 +4640,46 @@ class TestEdgeSync(unittest.TestCase):
         self.assertEqual(seen.get("cmd", {}).get("type"), "wb:models:list")
         self.assertIs(seen.get("outbox"), outbox, "指令线程未拿到会话 outbox")
 
+    def test_mobile_full_log_toggle(self):
+        """config gateway.mobile_log_full：开→实时日志记手机对话全文；默认关。"""
+        from unittest.mock import patch
+        from wbspy.edge_sync import make_default_handlers
+
+        class _Doc:
+            uid = "u-9"
+            def label(self):
+                return "测试号"
+
+        class _Resp:
+            def json(self):
+                return {"choices": [{"message": {"content": "答复全文内容"}}]}
+
+        class _P:
+            def chat_failover(self, payload, session=None, lane="workbuddy",
+                              inject=None):
+                return _Doc(), _Resp()
+
+        lines: list[str] = []
+        handlers = make_default_handlers(_P(), log=lines.append)
+        from wbspy.store import load_config, save_config
+        cfg = load_config()
+        old = (cfg.get("gateway") or {}).get("mobile_log_full")
+        try:
+            cfg.setdefault("gateway", {})["mobile_log_full"] = True
+            save_config(cfg)
+            handlers["wb:conversations:send"](
+                {"args": [{"text": "用户问的完整句子"}], "requestId": "r"})
+            joined = "\n".join(lines)
+            self.assertIn("问（全文）：用户问的完整句子", joined)
+            self.assertIn("答（全文）：答复全文内容", joined)
+        finally:
+            cfg = load_config()
+            if old is None:
+                (cfg.setdefault("gateway", {})).pop("mobile_log_full", None)
+            else:
+                cfg["gateway"]["mobile_log_full"] = old
+            save_config(cfg)
+
     def test_device_identity_persisted(self):
         """按账号派生设备身份：同账号稳定、跨账号独立、落盘持久。"""
         import tempfile
