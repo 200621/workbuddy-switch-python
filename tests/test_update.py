@@ -239,3 +239,113 @@ def test_pyproject_reads_dynamic_version():
     text = (root / "pyproject.toml").read_text()
     assert 'dynamic = ["version"]' in text
     assert not re.search(r'^version\s*=\s*"', text, re.M)
+
+
+# -- _HostsGuard：写 hosts / 还原 / 无权限降级 ---------------------------------
+
+def test_hosts_guard_writes_and_restores(tmp_path, monkeypatch):
+    hosts = tmp_path / "hosts"
+    hosts.write_text("127.0.0.1 localhost\n", encoding="utf-8")
+    monkeypatch.setattr(update, "HOSTS_PATH", hosts)
+    with update._HostsGuard([("1.2.3.4", "github.com"),
+                             ("5.6.7.8", "codeload.github.com")]) as g:
+        assert g.active
+        text = hosts.read_text(encoding="utf-8")
+        assert "1.2.3.4 github.com" in text and "5.6.7.8 codeload.github.com" in text
+        assert "127.0.0.1 localhost" in text          # 原内容保留
+    assert hosts.read_text(encoding="utf-8") == "127.0.0.1 localhost\n"
+
+
+def test_hosts_guard_restores_on_crash(tmp_path, monkeypatch):
+    """中途抛异常也必须还原（finally 语义）——「没完成就清 hosts」绝不允许。"""
+    hosts = tmp_path / "hosts"
+    hosts.write_text("origin\n", encoding="utf-8")
+    monkeypatch.setattr(update, "HOSTS_PATH", hosts)
+    with pytest.raises(RuntimeError):
+        with update._HostsGuard([("1.2.3.4", "github.com")]):
+            assert "1.2.3.4" in hosts.read_text(encoding="utf-8")
+            raise RuntimeError("boom")
+    assert hosts.read_text(encoding="utf-8") == "origin\n"
+
+
+def test_hosts_guard_degrades_without_permission(tmp_path, monkeypatch):
+    hosts = tmp_path / "hosts"
+    hosts.write_text("x\n", encoding="utf-8")
+    monkeypatch.setattr(update, "HOSTS_PATH", hosts)
+    monkeypatch.setattr(update.os, "access", lambda *a, **k: False)
+    with update._HostsGuard([("1.2.3.4", "github.com")]) as g:
+        assert not g.active
+        assert hosts.read_text(encoding="utf-8") == "x\n"   # 没动
+
+
+# -- 原子切换：临时目录校验 + 同盘 swap + 中断自愈 -----------------------------
+
+def _fake_tar(tmp_path, version="9.9.9"):
+    """构造一个合法的源码包（含 _version.py）。"""
+    import tarfile, io
+    src = tmp_path / "src"
+    (src / "wbspy").mkdir(parents=True)
+    (src / "wbspy" / "_version.py").write_text(f'__version__ = "{version}"\n')
+    (src / "app.txt").write_text("new\n")
+    tar_path = tmp_path / "pkg.tar.gz"
+    with tarfile.open(tar_path, "w:gz") as tf:
+        tf.add(src, arcname="wbspy-main")
+    return tar_path
+
+
+def _fake_repo(tmp_path):
+    repo = tmp_path / "wbspy"
+    repo.mkdir()
+    (repo / "wbspy").mkdir()
+    (repo / "wbspy" / "_version.py").write_text('__version__ = "0.0.1"\n')
+    (repo / "old.txt").write_text("old\n")
+    gitdir = repo / ".git"
+    gitdir.mkdir()
+    (gitdir / "HEAD").write_text("ref: refs/heads/main\n")
+    return repo
+
+
+def test_apply_tarball_atomic_swap(tmp_path):
+    repo = _fake_repo(tmp_path)
+    tar = _fake_tar(tmp_path)
+    update._apply_tarball(tar, "v9.9.9", repo, strict=True, ref=None)
+    assert (repo / "app.txt").read_text() == "new\n"
+    assert (repo / "wbspy" / "_version.py").read_text().strip().endswith('"9.9.9"')
+    assert (repo / ".git" / "HEAD").exists()          # .git 保留
+    assert not (repo / "old.txt").exists()            # 旧文件不残留（整目录切换）
+    assert not list(tmp_path.glob("*.update-backup"))
+    assert not list(tmp_path.glob("*.update-staging"))
+
+
+def test_apply_tarball_strict_reject_keeps_repo(tmp_path):
+    """版本校验不过 → 抛错且项目目录一个字节没动（A 段隔离）。"""
+    repo = _fake_repo(tmp_path)
+    tar = _fake_tar(tmp_path, version="1.2.3")
+    with pytest.raises(RuntimeError):
+        update._apply_tarball(tar, "v9.9.9", repo, strict=True, ref=None)
+    assert (repo / "old.txt").read_text() == "old\n"
+    assert (repo / "wbspy" / "_version.py").read_text().strip().endswith('"0.0.1"')
+
+
+def test_swap_recovery_missing_git(tmp_path):
+    """死在 .git 归位前：repo 有新文件但没 .git，备份里有 → 自愈归位。"""
+    repo = _fake_repo(tmp_path)
+    backup = tmp_path / "wbspy.update-backup"
+    # 模拟：repo 已被新内容替换但 .git 还没归位
+    import shutil as _sh
+    _sh.rmtree(repo / ".git")
+    backup.mkdir()
+    (backup / ".git").mkdir()
+    (backup / ".git" / "HEAD").write_text("ref: x\n")
+    update._swap_recovery(repo)
+    assert (repo / ".git" / "HEAD").exists()
+    assert not backup.exists()
+
+
+def test_swap_recovery_rollback(tmp_path):
+    """死在第一次 rename 后：repo 没了、备份在 → 整体回滚。"""
+    repo = _fake_repo(tmp_path)
+    backup = tmp_path / "wbspy.update-backup"
+    repo.rename(backup)
+    update._swap_recovery(repo)
+    assert repo.is_dir() and (repo / ".git").exists()

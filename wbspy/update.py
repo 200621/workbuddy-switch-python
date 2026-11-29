@@ -348,6 +348,85 @@ GIT_PULL_TIMEOUT = 60.0
 
 ENV_REPO = "WBSPY_HOME"    # 安装目录环境变量：更新目标只认它（或 --repo），绝不自动猜
 
+HOSTS_PATH = Path("/etc/hosts")
+HOSTS_MARK = "# wbspy-update"
+
+
+class _HostsGuard:
+    """临时把优选 IP 写进系统 hosts，**整个更新完成才还原**（finally 保证）。
+
+    顺序即用户要求：优选 → 写 hosts → git pull → 下载兜底（全程 hosts
+    生效）→ 收尾还原。中途绝不清理——「还没下完就把条目删了」比不写
+    更糟。无 root / hosts 不可写时降级为不写（git pull 裸跑，下载兜底
+    本就有直连 IP 通道，不受影响）。"""
+
+    def __init__(self, entries: list[tuple[str, str]]):
+        self._entries = entries            # [(ip, host)]
+        self._backup: bytes | None = None
+        self.active = False
+
+    def _writable(self) -> bool:
+        try:
+            if HOSTS_PATH.exists() and not os.access(HOSTS_PATH, os.W_OK):
+                return False
+            return True
+        except OSError:
+            return False
+
+    def __enter__(self) -> "_HostsGuard":
+        if not self._entries or not self._writable():
+            if self._entries:
+                print("  · 无权限写 /etc/hosts（非 root？）→ 跳过，git 直接裸跑",
+                      flush=True)
+            return self
+        try:
+            self._backup = HOSTS_PATH.read_bytes()
+            add = "".join(f"{ip} {host}   {HOSTS_MARK}\n" for ip, host
+                          in self._entries if ip and host)
+            HOSTS_PATH.write_bytes(self._backup
+                                   + ("\n" + add).encode("utf-8"))
+            self.active = True
+            hosts = "、".join(h for _, h in self._entries)
+            print(f"  ✓ 优选 IP 已写入 hosts（{hosts}，更新完成后自动还原）",
+                  flush=True)
+        except OSError as exc:
+            self._backup = None
+            print(f"  ⚠ hosts 写入失败（忽略，不影响后续步骤）：{exc}", flush=True)
+        return self
+
+    def __exit__(self, *exc) -> None:
+        if not self.active or self._backup is None:
+            return
+        try:
+            HOSTS_PATH.write_bytes(self._backup)
+            print("  ✓ hosts 已还原", flush=True)
+        except OSError as exc:
+            print(f"  ⚠ hosts 还原失败（请手动清理含 {HOSTS_MARK} 的行）：{exc}",
+                  flush=True)
+        self.active = False
+
+
+def _optimal_ip(host: str, verbose: bool = False) -> tuple[str | None, float | None]:
+    """对单个 host 优选：候选 IP 并发测延时，返回（最快 IP, 延时 ms）。"""
+    candidates = _candidate_ips(host=host, verbose=verbose)
+    if not candidates:
+        return None, None
+    delays: dict[str, float | None] = {}
+    with ThreadPoolExecutor(max_workers=min(6, max(1, len(candidates)))) as ex:
+        futs = {ex.submit(_probe_delay, ip, host): ip for ip, _ in candidates}
+        for fut in as_completed(futs):
+            delays[futs[fut]] = fut.result()
+    alive = sorted((c for c in candidates if delays.get(c[0]) is not None),
+                   key=lambda c: delays[c[0]])
+    if verbose:
+        for ip, label in candidates:
+            d = delays.get(ip)
+            print(f"    · {label} {ip}: "
+                  + ("✗ 不可达" if d is None else f"{d:.0f} ms"), flush=True)
+    if not alive:
+        return None, None
+    return alive[0][0], delays[alive[0][0]]
+
 
 def _resolve_repo(explicit: Path | None = None) -> tuple[Path | None, str]:
     """更新目标目录：只信任显式指定（--repo 参数 / WBSPY_HOME 环境变量）。
@@ -401,16 +480,20 @@ def _git_pull(repo: Path, _retried: bool = False) -> tuple[bool, str]:
     return False, (lines[-1] if lines else f"git 退出码 {r.returncode}")
 
 
-def _download_tarball(ref: str, dest: Path) -> str:
+def _download_tarball(ref: str, dest: Path,
+                      prefer_ip: str | None = None) -> str:
     """经优选 IP 下载源码包（codeload.github.com）到 dest。返回通道说明。
 
     流程全程可见：获取可用 IP（DoH 逐步打印）→ 并发测延时（每个 IP 的
     毫秒数逐行打印）→ 按延时从低到高依次下载（探测失败的垫底再试）。
+    prefer_ip：前置复用 git-pull 阶段已优选出的 IP（省一轮重复探测）。
     之前的静默等待让用户以为卡死——每一步都要让人看见。"""
     host = "codeload.github.com"
     path = f"/{REPO}/tar.gz/{ref}"
     print("  正在获取可用 IP……", flush=True)
     candidates = _candidate_ips(host=host, verbose=True)
+    if prefer_ip and prefer_ip not in {ip for ip, _ in candidates}:
+        candidates.insert(0, (prefer_ip, "阶段一优选"))
     if not candidates:
         raise RuntimeError("DoH 与内置表均未产出候选 IP，无可用下载通道")
     print(f"  共 {len(candidates)} 个候选，正在并发测试延时……", flush=True)
@@ -458,17 +541,42 @@ def _download_tarball(ref: str, dest: Path) -> str:
     raise RuntimeError("；".join(errs) or "无可用下载通道")
 
 
+def _swap_recovery(repo: Path) -> None:
+    """切换中断的自愈：repo 在但 .git 还在备份里 → 归位；repo 没了 → 回滚。
+
+    双 rename 切换（repo→backup, staging→repo）理论上有毫秒级窗口：
+    进程死在中间会留下「半切换」状态。下次更新启动时先跑这个修复。"""
+    backup = repo.parent / (repo.name + ".update-backup")
+    if not backup.is_dir():
+        return
+    try:
+        if not repo.is_dir():                       # 死在第一次 rename 后 → 回滚
+            os.rename(backup, repo)
+            print(f"  ✓ 检测到上次更新中断，已从备份回滚：{backup.name} → {repo.name}",
+                  flush=True)
+        elif not (repo / ".git").exists() \
+                and (backup / ".git").exists():     # 死在 .git 归位前 → 补上
+            os.rename(backup / ".git", repo / ".git")
+            print("  ✓ 检测到上次更新中断，已把 .git 归位", flush=True)
+            shutil.rmtree(backup, ignore_errors=True)
+    except OSError as exc:
+        print(f"  ⚠ 中断恢复失败（请手动检查 {backup}）：{exc}", flush=True)
+
+
 def _apply_tarball(tar_path: Path, tag: str, repo: Path,
                    strict: bool = True, ref: str | None = None) -> None:
-    """解开源码包并覆盖项目目录（保留 .git；校验版本一致才落盘）。
+    """解开源码包并校验，**原子切换**替换项目目录（保留 .git）。
 
-    strict=True（发版 tag 场景）：包内版本必须与 tag 一致，防串包；
-    strict=False（main 未发版提交场景）：target 是 commit 号，拿它对
-    版本号必失败——只要求包内版本是可识别的合法版本即可。替换成功后
-    尽力 fetch + reset 对齐 git 历史（替换绕过了 git，不对齐的话下次
-    pull 会被工作区改动 Aborting 挡死——实测踩过的坑）。"""
+    流程分两段：
+    A. 慢而安全（中断零影响）：解压到 /tmp 临时目录 + 校验版本一致，
+       此阶段项目目录一个字节都不动——「没解压完不影响」由此保证；
+    B. 快而可恢复（毫秒级窗口）：同盘暂存 → repo→backup、staging→repo
+       两次 rename 完成切换 → .git 从 backup rename 归位 → 删备份。
+       中途死掉由 _swap_recovery 在下次更新时自愈（回滚或补 .git）。"""
     expect = str(tag).lstrip("v")
     print(f"  · 解包并校验包内版本（期望 {expect}）……", flush=True)
+    staging = repo.parent / (repo.name + ".update-staging")
+    backup = repo.parent / (repo.name + ".update-backup")
     with tempfile.TemporaryDirectory() as tmp:
         with tarfile.open(tar_path, "r:gz") as tf:
             tf.extractall(tmp)                        # noqa: S202 源为官方 codeload
@@ -483,10 +591,25 @@ def _apply_tarball(tar_path: Path, tag: str, repo: Path,
                 raise RuntimeError(f"下载包版本 {got or '?'} 与发布版本 {expect} 不一致，放弃替换")
             if not re.fullmatch(r"\d+\.\d+\.\d+(?:[.-][\w.]+)?", got or ""):
                 raise RuntimeError(f"下载包版本 {got or '?'} 无法识别，放弃替换")
-        print("  · 校验通过，替换项目文件（保留 .git）……", flush=True)
-        shutil.copytree(root, repo, dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns(".git"))
+        # ---- A 段完成：包已验证。以下 B 段做快速切换 ----
+        print("  · 校验通过，同盘暂存 + 原子切换（旧版留档可回滚）……", flush=True)
+        shutil.rmtree(staging, ignore_errors=True)
+        shutil.copytree(root, staging)                # 同盘（repo.parent 下）→ rename 可用
+        if backup.exists():
+            shutil.rmtree(backup, ignore_errors=True)
+    # tmp 已释放；以下全程只有 rename 与删备份，秒级
+    os.rename(repo, backup)                           # 旧版整体留档
+    try:
+        os.rename(staging, repo)                      # 新版就位（原子）
+        if (backup / ".git").exists():
+            os.rename(backup / ".git", repo / ".git")  # .git 归位（保留历史）
         print("  ✓ 文件替换完成")
+    except OSError as exc:
+        # 切换失败 → 立即回滚旧版
+        shutil.rmtree(repo, ignore_errors=True)
+        os.rename(backup, repo)
+        raise RuntimeError(f"切换失败已回滚旧版：{exc}") from exc
+    shutil.rmtree(backup, ignore_errors=True)
     _align_git(repo, ref)
 
 
@@ -531,8 +654,10 @@ def _try_restart() -> bool:
 
 
 def apply_update(assume_yes: bool = False, repo: Path | None = None) -> int:
-    """检查更新 → 询问 → git pull（优先）→ 优选 IP 下载替换（兜底）→ 重启。
+    """检查更新 → 询问 → 优选 IP 写 hosts → git pull → 下载兜底 → 重启。
 
+    顺序按「优选先行」：git pull 与下载兜底全程吃到优选解析，hosts 在
+    整个更新结束（无论成败）后才还原，中途绝不清理。
     返回退出码：0 已最新/已更新，1 检查失败或用户放弃，2 更新执行失败。"""
     print("正在检查新版本（探测 GitHub 可用通道，网络差时最长约半分钟）……", flush=True)
     r = check_update()
@@ -548,6 +673,7 @@ def apply_update(assume_yes: bool = False, repo: Path | None = None) -> int:
     if repo is None:
         print(f"✗ {err}")
         return 1
+    _swap_recovery(repo)                  # 上次更新若死在切换中途，先自愈
     if r["update_available"]:
         print(f"有新版本：v{r['current']} → v{r['latest']}")
         ref = f"refs/tags/v{r['latest']}"
@@ -570,29 +696,44 @@ def apply_update(assume_yes: bool = False, repo: Path | None = None) -> int:
             print("已放弃。之后可手动更新：git pull（或重跑 wbspy update --apply）")
             return 0
     print(f"项目目录：{repo}")
-    # 第一条腿：git pull——60s 内无输出属正常（git 进度不透传，避免输出混乱）
-    print(f"[1/4] git pull（最长等 {GIT_PULL_TIMEOUT:.0f}s，期间无输出属正常）……", flush=True)
-    ok, msg = _git_pull(repo)
-    if ok:
-        print(f"✓ git pull 完成：{msg}")
-        _try_restart()
-        return 0
-    print(f"⇣ git pull 未成：{msg}")
-    # 第二条腿：优选 IP 下载源码包替换（.git 保留，git 历史不丢）
-    print("[2/4] 改走优选 IP 直接下载源码包……", flush=True)
-    print("[3/4] 校验并替换项目文件……", flush=True)
-    with tempfile.TemporaryDirectory() as tmp:
-        tar_path = Path(tmp) / "src.tar.gz"
-        try:
-            chan = _download_tarball(ref, tar_path)
-            print(f"  ✓ 下载完成（通道：{chan}）")
-            # 发版 tag 严格校验版本；main 未发版场景 target 是 commit 号，宽松校验
-            _apply_tarball(tar_path, target, repo,
-                           strict=bool(r["update_available"]), ref=ref)
-        except RuntimeError as exc:
-            print(f"✗ 下载兜底也失败：{exc}")
-            print(f"  可手动打开发布页：{RELEASE_PAGE}")
-            return 2
-    print(f"[4/4] 更新到 {target} 完成（.git 保留，后续仍可用 git pull）")
+    # [1/5] 优选先行：git pull 走 github.com，下载兜底走 codeload——各选延时最低
+    print("[1/5] 优选通道 IP（github.com 供 git pull，codeload 供下载兜底）……",
+          flush=True)
+    git_ip, git_ms = _optimal_ip("github.com", verbose=True)
+    if git_ip:
+        print(f"  ✓ github.com 最优：{git_ip}"
+              + (f"（{git_ms:.0f} ms）" if git_ms is not None else ""), flush=True)
+    else:
+        print("  ⚠ github.com 无可用 IP，git pull 将裸跑（超时即弃）", flush=True)
+    dl_ip, _ = _optimal_ip("codeload.github.com")
+    entries = [(ip, h) for ip, h in ((git_ip, "github.com"),
+                                     (dl_ip, "codeload.github.com")) if ip]
+    # [2/5] 写 hosts——整个更新完成才还原（finally 保证），中途绝不清理
+    with _HostsGuard(entries) as guard:
+        # [3/5] git pull（hosts 已含 github.com 最优解析；60s 内无输出属正常）
+        print(f"[3/5] git pull（最长等 {GIT_PULL_TIMEOUT:.0f}s，"
+              f"期间无输出属正常）……", flush=True)
+        ok, msg = _git_pull(repo)
+        if ok:
+            print(f"✓ git pull 完成：{msg}")
+            _try_restart()
+            return 0
+        print(f"⇣ git pull 未成：{msg}")
+        # [4/5] 下载兜底（hosts 已含 codeload 最优解析；直连 IP 通道同样可用）
+        print("[4/5] 改走优选 IP 直接下载源码包……", flush=True)
+        print("      校验并替换项目文件……", flush=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            tar_path = Path(tmp) / "src.tar.gz"
+            try:
+                prefer = guard.active and dl_ip or None
+                chan = _download_tarball(ref, tar_path, prefer_ip=prefer)
+                print(f"  ✓ 下载完成（通道：{chan}）")
+                _apply_tarball(tar_path, target, repo,
+                               strict=bool(r["update_available"]), ref=ref)
+            except RuntimeError as exc:
+                print(f"✗ 下载兜底也失败：{exc}")
+                print(f"  可手动打开发布页：{RELEASE_PAGE}")
+                return 2
+    print(f"[5/5] 更新到 {target} 完成（.git 保留，后续仍可用 git pull）")
     _try_restart()
     return 0

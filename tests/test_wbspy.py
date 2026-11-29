@@ -6006,6 +6006,9 @@ class TestUpdateApply(unittest.TestCase):
             patch.object(U, "check_update", return_value=check_result),
             patch.object(U, "_try_restart", return_value=True),
             patch.object(U, "_save_best_ip"),
+            # 优选走真网络、root 环境 hosts 会写真文件——测试一律关掉
+            # （entries 为空时 _HostsGuard 自动降级为 no-op）
+            patch.object(U, "_optimal_ip", return_value=(None, None)),
         ]
         if git_ok:
             ctx.append(patch.object(U, "_git_pull", return_value=(True, "a1b2c3d")))
@@ -6049,7 +6052,7 @@ class TestUpdateApply(unittest.TestCase):
                    "local_commit": None, "main_commit": None}, git_ok=False)
         captured = {}
 
-        def fake_download(ref, dest):
+        def fake_download(ref, dest, prefer_ip=None):
             captured["ref"] = ref
             top = dest.parent / "src"
             sub = top / "wbspy-switch-python-0.2.60"
