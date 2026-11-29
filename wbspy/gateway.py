@@ -500,6 +500,14 @@ def create_app(pool: AccountPool, api_key: str = "") -> FastAPI:
             used_row, resp = aggregate.forward_with_failover(route_model, raw)
         except aggregate.AggregateError as exc:
             LEDGER.record(model=route_model, provider=row["provider_id"], error=exc.code)
+            if _errors_as_reply_enabled():
+                from .edge_sync import _friendly_upstream_reason
+                return _error_reply(route_model,
+                                    f"抱歉，这条消息没能送达——"
+                                    f"{_friendly_upstream_reason(exc)}。"
+                                    "请稍等片刻再发一次；如果连续失败，"
+                                    "可以到 wbspy 面板的账号页看看账号状态。",
+                                    exc.code, bool(raw.get("stream")))
             return _agg_error(exc)
         failover = used_row["provider_id"] != row["provider_id"]
         if raw.get("stream"):
@@ -578,6 +586,40 @@ def create_app(pool: AccountPool, api_key: str = "") -> FastAPI:
         return JSONResponse(
             status_code=exc.status,
             content={"error": {"message": exc.message, "type": exc.code, "code": exc.code}})
+
+    def _errors_as_reply_enabled() -> bool:
+        return bool((load_config().get("gateway") or {}).get("errors_as_reply", True))
+
+    def _error_reply(model: str, text: str, code: str,
+                     stream: bool) -> Any:
+        """上游报错转 AI 回复（统一口径）：200 + assistant 消息（SSE 请求回 SSE）。"""
+        _gw_log(f"上游错误已转 AI 回复发给客户端：{model} {code}")
+        cid = f"chatcmpl-err-{int(time.time())}"
+        if stream:
+            import json as _json
+
+            def sse():
+                chunk = {"id": cid, "object": "chat.completion.chunk",
+                         "model": model,
+                         "choices": [{"index": 0, "delta":
+                                      {"role": "assistant", "content": text},
+                                      "finish_reason": None}]}
+                yield f"data: {_json.dumps(chunk, ensure_ascii=False)}\n\n"
+                yield ("data: {\"id\": \"%s\", \"object\": "
+                       "\"chat.completion.chunk\", \"choices\": "
+                       "[{\"index\": 0, \"delta\": {}, "
+                       "\"finish_reason\": \"stop\"}]}\n\n" % cid)
+                yield "data: [DONE]\n\n"
+            return StreamingResponse(sse(), media_type="text/event-stream")
+        return JSONResponse({
+            "id": cid, "object": "chat.completion", "created": int(time.time()),
+            "model": model,
+            "choices": [{"index": 0, "message":
+                         {"role": "assistant", "content": text},
+                         "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+            "wbspy": {"upstream_error": code},
+        })
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request, authorization: str = Header("")) -> Any:
@@ -839,40 +881,14 @@ def create_app(pool: AccountPool, api_key: str = "") -> FastAPI:
             # 失败时不再返回错误 JSON，而是 200 + 一条 assistant 消息说明原因
             # （config gateway.errors_as_reply，默认开；SSE 请求回 SSE 块）。
             # 服务端日志与统计照常留痕（上面 _gw_log / LEDGER 已落）。
-            if (load_config().get("gateway") or {}).get("errors_as_reply", True):
+            if _errors_as_reply_enabled():
                 from .edge_sync import _friendly_upstream_reason
-                text = (f"抱歉，这条消息没能送达——{_friendly_upstream_reason(exc)}。"
-                        "请稍等片刻再发一次；如果连续失败，"
-                        "可以到 wbspy 面板的账号页看看账号状态。")
-                _gw_log(f"上游错误已转 AI 回复发给客户端：{model} {exc.code}")
-                cid = f"chatcmpl-err-{int(time.time())}"
-                if raw.get("stream"):
-                    import json as _json
-
-                    def sse():
-                        chunk = {"id": cid, "object": "chat.completion.chunk",
-                                 "model": model,
-                                 "choices": [{"index": 0, "delta":
-                                              {"role": "assistant",
-                                               "content": text},
-                                              "finish_reason": None}]}
-                        yield f"data: {_json.dumps(chunk, ensure_ascii=False)}\n\n"
-                        yield ("data: {\"id\": \"%s\", \"object\": "
-                               "\"chat.completion.chunk\", \"choices\": "
-                               "[{\"index\": 0, \"delta\": {}, "
-                               "\"finish_reason\": \"stop\"}]}\n\n" % cid)
-                        yield "data: [DONE]\n\n"
-                    return StreamingResponse(sse(), media_type="text/event-stream")
-                return JSONResponse({
-                    "id": cid, "object": "chat.completion", "created":
-                    int(time.time()), "model": model,
-                    "choices": [{"index": 0, "message":
-                                 {"role": "assistant", "content": text},
-                                 "finish_reason": "stop"}],
-                    "usage": {"prompt_tokens": 0, "completion_tokens": 0,
-                              "total_tokens": 0},
-                    "wbspy": {"upstream_error": exc.code},
-                })
+                return _error_reply(model,
+                                    f"抱歉，这条消息没能送达——"
+                                    f"{_friendly_upstream_reason(exc)}。"
+                                    "请稍等片刻再发一次；如果连续失败，"
+                                    "可以到 wbspy 面板的账号页看看账号状态。",
+                                    exc.code, bool(raw.get("stream")))
             return _error(exc)
         return _finish_chat(doc, resp, model)
 

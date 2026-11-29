@@ -256,6 +256,11 @@ def create_web_app(pool: AccountPool, api_key: str = "", port: int | None = None
     def index():
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/lite", include_in_schema=False)
+    def lite():
+        """瘦客户端（手机友好三屏：状态/聊天/签到），单文件无构建链。"""
+        return FileResponse(STATIC_DIR / "lite.html")
+
     @app.get("/api/update/check")
     def api_update_check():
         """检查新版本：只返回对比结果与发布页链接，绝不自动升级。"""
