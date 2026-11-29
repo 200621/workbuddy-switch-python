@@ -525,6 +525,7 @@ class MobileGateway:
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self._accounts: dict[str, dict] = {}   # uid → 每账号连接状态
+        self._outboxes: dict[str, Any] = {}    # uid → 每会话回执发件箱
         self._status = {"running": False, "connected": False, "uid": "",
                         "device_id": "", "device_name": "", "last_error": "",
                         "connected_at": 0.0, "accounts": []}
@@ -761,13 +762,16 @@ class MobileGateway:
             self.log(f"[mobile] 已上线：「{doc.label()}」device={dev['device_name']} "
                      f"uid={doc.uid[:8]}… 心跳 {heartbeat_s:.0f}s")
             import queue as _queue
-            self._outbox = _queue.Queue()         # 本会话回执发件箱（泵统一发布）
+            outbox = _queue.Queue()               # 本会话回执发件箱（每会话独立）
+            self._outboxes[doc.uid] = outbox      # _drain_outbox 按 uid 取
             # 模型目录预热：wb:models:list 冷缓存要逐账号打上游，会超手机超时
             threading.Thread(target=lambda: self._models_prewarm(),
                              daemon=True, name="mobile-models-prewarm").start()
-            self._pump(ws, doc, dev, devices_channel, heartbeat_s)
+            self._pump(ws, doc, dev, devices_channel, heartbeat_s, outbox)
         finally:
             ws.close()
+            with self._lock:
+                self._outboxes.pop(doc.uid, None)
             self._account_status(doc.uid, connected=False)
 
     @staticmethod
@@ -776,7 +780,7 @@ class MobileGateway:
                 "clientType": "desktop", "ts": int(time.time() * 1000)}
 
     def _pump(self, ws: CentrifugeWs, doc, dev: dict,
-              devices_channel: str, heartbeat_s: float) -> None:
+              devices_channel: str, heartbeat_s: float, outbox=None) -> None:
         """单线程事件循环：心跳计时 + 指令分发 + 回执，stop/断线即退。"""
         next_beat = time.time() + heartbeat_s
         while not self._stop.is_set():
@@ -788,10 +792,10 @@ class MobileGateway:
             try:
                 msg = ws.next_message(timeout=min(remaining, PUMP_TICK_S))
             except WsTimeout:
-                self._drain_outbox(ws)            # 空转间隙也把积压回执发掉
+                self._drain_outbox(ws, outbox)    # 空转间隙也把积压回执发掉
                 continue                          # 空转：回循环查心跳/停止
             if msg is None:
-                self._drain_outbox(ws)
+                self._drain_outbox(ws, outbox)
                 continue
             push = msg.get("push") or {}
             channel = push.get("channel") or ""
@@ -810,11 +814,10 @@ class MobileGateway:
                              args=(ws, doc, data, outbox), daemon=True,
                              name="mobile-cmd").start()
 
-    def _drain_outbox(self, ws) -> None:
+    def _drain_outbox(self, ws, outbox=None) -> None:
         """把异步 handler 产出的回执从泵线程统一发布（串行化发送帧）。"""
         import queue as _queue
-        outbox = getattr(self, "_outbox", None)
-        if outbox is None:
+        if outbox is None:                        # 兼容旧直调：无独立发件箱即跳过
             return
         while True:
             try:

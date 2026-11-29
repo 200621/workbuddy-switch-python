@@ -4598,6 +4598,48 @@ class TestEdgeSync(unittest.TestCase):
 
     # -- 设备身份 + 生命周期 ------------------------------------------------------
 
+    def test_pump_dispatch_passes_outbox(self):
+        """泵把指令派发给 handler 时必须带上本会话 outbox（v0.2.69 回归：
+        多账号重构后 _pump 引用未定义的局部 outbox，收到指令即 NameError 崩溃
+        → 监督线程无限重连）。"""
+        import queue
+        from unittest.mock import Mock
+        from wbspy.edge_sync import MobileGateway
+
+        gw = MobileGateway(Mock(), log=lambda *_: None)
+        outbox = queue.Queue()
+        seen = {}
+
+        def fake_handle(ws, doc, cmd, ob=None):
+            seen["cmd"] = cmd
+            seen["outbox"] = ob
+
+        gw._handle_command = fake_handle
+        doc = Mock()
+        doc.uid = "u-1"
+
+        class FakeWs:
+            """第一次超时（走 drain 分支），随后返回一条指令 push。"""
+            def __init__(self):
+                self.n = 0
+            def publish(self, *a, **k):
+                return {}
+            def next_message(self, timeout):
+                self.n += 1
+                if self.n == 1:
+                    raise WsTimeout("tick")
+                if self.n == 2:
+                    return {"push": {"channel": "user:u:devices",
+                                     "pub": {"data": {"type": "wb:models:list",
+                                                      "args": [], "requestId": "r"}}}}
+                gw._stop.set()
+                return None
+
+        from wbspy.cdp import WsTimeout
+        gw._pump(FakeWs(), doc, {"device_id": "d"}, "user:u:devices", 30.0, outbox)
+        self.assertEqual(seen.get("cmd", {}).get("type"), "wb:models:list")
+        self.assertIs(seen.get("outbox"), outbox, "指令线程未拿到会话 outbox")
+
     def test_device_identity_persisted(self):
         """按账号派生设备身份：同账号稳定、跨账号独立、落盘持久。"""
         import tempfile
