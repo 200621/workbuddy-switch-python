@@ -106,11 +106,23 @@ nav button.on{color:var(--acc);font-weight:600}
     </div>
     <div class="sec"><h3>运行历史</h3><div id="autoHist" class="empty">加载中…</div></div>
   </section>
+  <!-- 官方会话 -->
+  <section class="view" id="v-cloud">
+    <div id="cloudList"><div class="empty">加载中…</div></div>
+    <div id="cloudDetail" style="display:none">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+        <button class="btn ghost sq" onclick="cloudBack()">←</button>
+        <b id="cloudTitle" style="flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></b>
+      </div>
+      <div id="cloudlog" style="display:flex;flex-direction:column;gap:10px"></div>
+    </div>
+  </section>
 </main>
 <nav>
   <button class="on" data-v="dash" onclick="go('dash',this)"><span class="ic">📊</span>状态</button>
   <button data-v="chat" onclick="go('chat',this)"><span class="ic">💬</span>聊天</button>
   <button data-v="auto" onclick="go('auto',this)"><span class="ic">✅</span>签到</button>
+  <button data-v="cloud" onclick="go('cloud',this)"><span class="ic">☁️</span>官方</button>
 </nav>
 <div id="settings" onclick="if(event.target===this)toggleSettings()">
   <div class="sheet">
@@ -140,6 +152,7 @@ function go(v,btn){
   if(v==='dash')loadDash();
   if(v==='auto')loadAuto();
   if(v==='chat'){renderSess();bindSess(curSess());}
+  if(v==='cloud')loadCloud();
 }
 function toggleSettings(){$('settings').classList.toggle('on');
   $('s-panel').value=panelKey();$('s-gw').value=gwKey();}
@@ -316,6 +329,43 @@ async function sendChat(){
 }
 $('chatin').addEventListener('keydown',e=>{
   if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat();}});
+
+/* ---- 官方会话（云端只读浏览） ---- */
+function esc(s){return String(s||'').replace(/</g,'&lt;').replace(/"/g,'&quot;')}
+async function loadCloud(){
+  if($('cloudDetail').style.display==='block')return;   // 详情页打开时不刷新
+  try{
+    const r=await (await api('/api/cloud/conversations')).json();
+    if(!r.ok){$('cloudList').innerHTML='<div class="empty">'+esc(r.message||'加载失败')+'</div>';return;}
+    const d=r.data;
+    if(!d.console_ready){
+      $('cloudList').innerHTML='<div class="empty">需要云端授权：请先在电脑端面板的账号页完成短信验证（azp=console，约 28 天有效可自动续期）</div>';return;}
+    const cs=d.conversations||[];
+    $('cloudList').innerHTML=cs.length?cs.map(c=>
+      `<div class="row" style="cursor:pointer" onclick="openCloud('${esc(c.id)}')"><span>${esc(c.title)}</span><span class="dim">›</span></div>`).join('')
+      :'<div class="empty">暂无云端会话<br><span style="font-size:12px">官方客户端产生会话后自动出现在这里（convmsg 旁路积累）</span></div>';
+  }catch(e){$('cloudList').innerHTML='<div class="empty">加载失败：'+e+'</div>'}
+}
+async function openCloud(cid){
+  $('cloudList').innerHTML='<div class="empty">加载中…</div>';
+  try{
+    const r=await (await api('/api/cloud/conversations/'+encodeURIComponent(cid))).json();
+    if(!r.ok)throw new Error(r.detail||r.message||'加载失败');
+    const conv=(r.data||{}).conversation||{};
+    const msgs=conv.messages||conv.messageList||[];
+    $('cloudTitle').textContent=conv.title||conv.name||'官方会话';
+    $('cloudlog').innerHTML=msgs.length?'':'<div class="empty">（会话无消息或消息格式未识别）</div>';
+    msgs.forEach(m=>{
+      const who=/user|human/i.test(m.role||m.sender||'')?'u':'a';
+      const el=document.createElement('div');
+      el.className='msg '+who;
+      el.textContent=m.content||m.text||JSON.stringify(m).slice(0,200);
+      $('cloudlog').appendChild(el);});
+    $('cloudDetail').style.display='block';
+    window.scrollTo(0,0);
+  }catch(e){$('cloudList').innerHTML='<div class="empty">加载失败：'+e.message+'</div>'}
+}
+function cloudBack(){$('cloudDetail').style.display='none';loadCloud();}
 
 /* ---- init ---- */
 async function init(){

@@ -533,6 +533,56 @@ def create_web_app(pool: AccountPool, api_key: str = "", port: int | None = None
              f"（约 28 天有效，可自动续期）")
         return _ok({"uid": uid, "expires_at": fields.get("consoleExpiresAt")})
 
+    # -- 云端会话（lite「官方」第四屏）----------------------------------------
+
+    def _cloud_convs_client():
+        from .cloud_sessions import CloudConversations, _console_fields
+        for d in pool.documents.values():
+            if _console_fields(d)[0]:
+                return CloudConversations(doc=d)
+        return None
+
+    def _cloud_conv_ids() -> list[str]:
+        """网关 convmsg 旁路积累的云端会话 id（跨账号合并，按新近度排序）。"""
+        seen = getattr(app.state.mobile_gateway, "_conv_seen", None) or {}
+        ordered: list[str] = []
+        for conv_map in seen.values():
+            for cid, _ts in sorted(conv_map.items(),
+                                   key=lambda kv: kv[1], reverse=True):
+                if cid not in ordered:
+                    ordered.append(cid)
+        return ordered
+
+    @app.get("/api/cloud/conversations")
+    def cloud_conversations_list():
+        cc = _cloud_convs_client()
+        if cc is None:
+            return _ok({"console_ready": False, "conversations": []})
+        ids = _cloud_conv_ids()
+        titles: dict[str, str] = {}
+        if ids:
+            try:
+                for c in (cc.batch_get(ids[:50]).get("conversations") or []):
+                    titles[str(c.get("id") or "")] = str(
+                        c.get("title") or c.get("name") or "")
+            except Exception as exc:
+                _log(f"云端会话标题批量获取失败：{exc}")
+        convs = [{"id": cid, "title": titles.get(cid) or f"云端会话 {cid[:12]}…"}
+                 for cid in ids]
+        return _ok({"console_ready": True, "conversations": convs})
+
+    @app.get("/api/cloud/conversations/{cid}")
+    def cloud_conversations_get(cid: str):
+        cc = _cloud_convs_client()
+        if cc is None:
+            raise HTTPException(
+                428, "尚未云端授权：请在电脑端面板账号页完成短信验证")
+        try:
+            data = cc.get(cid)
+        except Exception as exc:
+            raise HTTPException(502, str(exc))
+        return _ok({"conversation": data})
+
     # -- 自动化 ---------------------------------------------------------------
 
     app.state.auto_running = False

@@ -867,6 +867,39 @@ class TestWelfareTags(unittest.TestCase):
         raccoon = next(c for c in data if c["id"] == "raccoon")
         self.assertEqual([w["group"] for w in raccoon["welfare"]], ["manual"])
 
+    def test_api_cloud_conversations(self):
+        """lite「官方」第四屏：未授权 → console_ready False；已授权但无
+        convmsg 积累 → 空列表；列表/详情两个端点均可用。"""
+        from fastapi.testclient import TestClient
+        from wbspy.webui import create_web_app
+        from wbspy.pool import AccountPool
+        app = create_web_app(AccountPool([]), api_key="")
+        client = TestClient(app)
+        data = client.get("/api/cloud/conversations").json()["data"]
+        self.assertFalse(data["console_ready"])
+        self.assertEqual(data["conversations"], [])
+        # 详情端点：未授权时 428 引导
+        resp = client.get("/api/cloud/conversations/abc123")
+        self.assertEqual(resp.status_code, 428)
+        # 已授权（mock client）+ 网关积累过会话 id → 列表带标题
+        from unittest.mock import patch, MagicMock
+        gw = app.state.mobile_gateway
+        gw._conv_seen = {"uid1": {"conv-1": 1000.0, "conv-2": 2000.0}}
+        doc = MagicMock()
+        doc.raw = {"auth": {"consoleToken": "tok"}}
+        doc.uid = "uid1"
+        app.state.pool.documents = {"uid1": doc}
+        cc = MagicMock()
+        cc.batch_get.return_value = {"conversations": [{"id": "conv-1",
+                                                        "title": "标题甲"}]}
+        with patch("wbspy.cloud_sessions.CloudConversations",
+                   return_value=cc):
+            data = client.get("/api/cloud/conversations").json()["data"]
+        self.assertTrue(data["console_ready"])
+        self.assertEqual(data["conversations"], [
+            {"id": "conv-2", "title": "云端会话 conv-2…"},
+            {"id": "conv-1", "title": "标题甲"}])
+
 
 class TestCodeartsBrowser(unittest.TestCase):
     """码道签到：CDP 驱动系统浏览器（无 Playwright、无自带浏览器二进制）。"""

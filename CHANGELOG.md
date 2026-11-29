@@ -2,6 +2,12 @@
 
 全部 notable 变更按版本倒序记录。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.2.80] — 2026-11-29
+
+### 增强
+- **lite 瘦客户端新增第四屏「官方」**：只读浏览官方客户端的云端会话——列表来自手机网关 convmsg 旁路积累的会话 id（有 console token 时 batch-get 换真实标题），点进详情按气泡渲染消息（user/assistant 自动分边）。未做云端授权时给出引导文案（去电脑端面板账号页做短信验证，azp=console，约 28 天有效可自动续期）。
+- **面板新增两个云端会话端点**：`GET /api/cloud/conversations`（列表 + console_ready 标记）与 `GET /api/cloud/conversations/{id}`（详情，未授权回 428 引导）。复用 `CloudConversations`（桌面端平权 CRUD），token 临期自动续期逻辑照常生效。
+
 ## [0.2.79] — 2026-11-29
 
 ### 修复
