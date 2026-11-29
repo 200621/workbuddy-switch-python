@@ -294,7 +294,8 @@ def _friendly_upstream_reason(exc: Exception) -> str:
 
 
 def make_default_handlers(pool, log: Callable[[str], None] = print,
-                          dbg: Callable[[dict], None] | None = None) -> dict:
+                          dbg: Callable[[dict], None] | None = None,
+                          conv_ids: Callable[[str], dict] | None = None) -> dict:
     """内置最小指令面：能力探测 / 数据同步 / 会话消息（云端桥接）。
 
     handler 签名 fn(cmd) -> dict（含 success），由 CommandRouter 归一化。
@@ -311,6 +312,14 @@ def make_default_handlers(pool, log: Callable[[str], None] = print,
         except Exception as exc:
             log(f"[mobile] wb:models:list 失败：{exc}")
             rows = []
+        if not rows:
+            # 空目录如实报错：手机端拿到 success+空数组会永远转圈
+            # （典型原因：账号凭据失效，目录接口拉不下来）
+            log("[mobile] wb:models:list 目录为空（账号凭据可能失效，"
+                "请在面板重新登录或等自动续期）")
+            return {"success": False,
+                    "error": "模型目录为空：账号登录态可能已失效，"
+                             "请在电脑端面板重新登录该账号"}
         return {"success": True, "models": rows}
 
     def connectors_list(cmd: dict) -> dict:
@@ -404,8 +413,30 @@ def make_default_handlers(pool, log: Callable[[str], None] = print,
         return []
 
     def conversations_list(cmd: dict) -> dict:
-        """本地无会话库：用自动化签到历史合成一份「会话列表」。"""
+        """自动签到合成 + convmsg 通道积累的云端会话（后者有 console
+        token 时用 batch-get 换真实标题；没有就报 id 占位）。"""
         items = []
+        seen_ids = conv_ids() if conv_ids else {}
+        cloud = []
+        if seen_ids:
+            ordered = sorted(seen_ids, key=seen_ids.get, reverse=True)
+            cc = _cloud_convs()
+            titles: dict[str, str] = {}
+            if cc is not None and ordered:
+                try:
+                    for c in (cc.batch_get(ordered).get("conversations") or []):
+                        titles[str(c.get("id") or "")] = str(
+                            c.get("title") or c.get("name") or "")
+                except Exception as exc:
+                    log(f"[mobile] 云端会话标题批量获取失败：{exc}")
+            for cid in ordered:
+                cloud.append({
+                    "id": cid,
+                    "title": titles.get(cid) or f"云端会话 {cid[:12]}…",
+                    "snippet": "官方客户端会话（convmsg 通道发现）",
+                    "updatedAt": int(seen_ids[cid] * 1000),
+                })
+        items.extend(cloud)
         for entry in _automation_history()[:20]:
             results = entry.get("results") or []
             labels = "、".join(str(r.get("label", "")) for r in results)
@@ -417,7 +448,8 @@ def make_default_handlers(pool, log: Callable[[str], None] = print,
                             if results else (entry.get("log") or [""])[-1]),
                 "updatedAt": entry.get("at", 0),
             })
-        return {"success": True, "conversations": items, "hasMore": False}
+        return {"success": True, "conversations": items,
+                "hasMore": False}
 
     def _cloud_convs():
         """首个做过云端授权（azp=console token）的账号 → CloudConversations。"""
@@ -551,8 +583,11 @@ class MobileGateway:
         self._dbg = dbg                    # 调试环回调（webui 传入 app.state.gw_dbg）
         self._state_dir = Path(state_dir) if state_dir else None
         self._device: dict | None = None
+        self._conv_seen: dict[str, dict] = {}  # uid → {会话id: 最近出现 ts}
         self._router = CommandRouter()
-        for cmd_type, handler in make_default_handlers(pool, log, dbg=dbg).items():
+        for cmd_type, handler in make_default_handlers(
+                pool, log, dbg=dbg,
+                conv_ids=lambda uid: dict(self._conv_seen.get(uid) or {})).items():
             self._router.on(cmd_type, handler)
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -789,6 +824,16 @@ class MobileGateway:
                 wildcard = devices_channel.rsplit(":", 1)[0] + ":*"
                 sub_token = (cred.get("subscriptionTokens") or {}).get(wildcard)
             ws.subscribe(devices_channel, token=sub_token or "")
+            # 用户级消息通道：官方客户端（手机/网页/桌面）在该账号上的聊天事件
+            # 全部实时流经 convmsg:<uid>——wbspy 以桌面端身份订阅即可旁路观察
+            # （会话 id 积累给 wb:conversations:list/get；内容按开关记日志）
+            conv_channel = f"convmsg:{doc.uid}"
+            conv_token = (cred.get("subscriptionTokens") or {}).get(conv_channel)
+            try:
+                ws.subscribe(conv_channel, token=conv_token or "")
+            except (MobileGatewayError, WsError) as exc:
+                # 订阅被拒不致命：官方聊天旁路观察降级关闭，指令通道照常
+                self.log(f"[mobile] convmsg 通道订阅失败（忽略）：{exc}")
             ws.publish(devices_channel, self._heartbeat_payload(dev))
             self._account_status(doc.uid, connected=True,
                                  connected_at=time.time(), last_error="")
@@ -865,6 +910,9 @@ class MobileGateway:
             if channel == devices_channel and data.get("type") in (
                     EVENT_DEVICE_ONLINE, EVENT_DEVICE_OFFLINE):
                 continue                          # 其他设备的心跳回响，不处理
+            if channel == f"convmsg:{doc.uid}":
+                self._on_convmsg(doc, data)       # 官方聊天事件（旁路观察）
+                continue
             # 指令异步执行：chat_failover 等长耗时 handler 绝不能堵泵——
             # 心跳一停服务端就踢线（Errno 104 / 服务器关闭连接），手机端
             # 表现为「电脑端未响应」。回执经 outbox 由泵统一发布（_request
@@ -891,8 +939,41 @@ class MobileGateway:
                 self.log(f"[mobile] 回执未送达（连接已切换，手机会重试）：{exc}")
                 return
 
+    def _on_convmsg(self, doc, data: dict) -> None:
+        """convmsg:<uid> 官方聊天事件：积累会话 id + 按开关记日志。
+
+        载荷必带 conversationId（服务端 D-CONVMSG-USER-CHANNEL 约束）；
+        事件字段名未完全逆出，元信息始终记一行，完整 JSON 仅在
+        gateway.mobile_log_full 开启时落日志（明文内容敏感）。
+        """
+        cid = str(data.get("conversationId") or "")
+        if not cid:
+            return
+        with self._lock:
+            seen = self._conv_seen.setdefault(doc.uid, {})
+            seen[cid] = time.time()
+            if len(seen) > 200:                   # 只留最近的 200 个会话
+                for k in sorted(seen, key=seen.get)[:-200]:
+                    seen.pop(k, None)
+        kind = str(data.get("event") or data.get("type") or "message")
+        self.log(f"[convmsg] 「{doc.label()}」会话 {cid[:8]}… 事件 {kind}")
+        if self._full_log():
+            self.log(f"[convmsg] 载荷：{json.dumps(data, ensure_ascii=False)[:400]}")
+
+    def _full_log(self) -> bool:
+        """config gateway.mobile_log_full：实时日志记明文内容（默认关）。"""
+        from .store import load_config
+        try:
+            return bool((load_config().get("gateway") or {}).get("mobile_log_full"))
+        except Exception:
+            return False
+
     def _handle_command(self, ws, doc, cmd: dict, outbox=None) -> None:
         cmd_type = str(cmd.get("type") or "")
+        if cmd.get("replyChannel"):
+            # 收到即记一笔（回执日志只在发布成功后打；手机端转圈时
+            # 「收到指令」这行是判断指令是否到达网关的关键线索）
+            self.log(f"[mobile] 收到指令 {cmd_type}（来自「{doc.label()}」）")
         result = self._router.dispatch(cmd)
         result.setdefault("_cmd", cmd_type)
         reply_channel = str(cmd.get("replyChannel") or "")
