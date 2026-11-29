@@ -2,7 +2,13 @@
 
 全部 notable 变更按版本倒序记录。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.2.75] — 2026-11-29
+
+### 增强
+- **瘦客户端 lite 多会话**：聊天页支持多个对话——顶部会话选择器 + 新建（＋）/删除（🗑），每会话独立消息历史与模型选择，localStorage 持久化（刷新/关屏不丢），会话标题自动取首条提问。仍是单文件零构建，`/lite` 直接用。
+
 ## [0.2.74] — 2026-11-29
+
 
 ### 增强
 - **connectToken 到期前主动重连**：edge-sync 泵在 connectToken 过期前（renewBeforeMs，缺省提前 120s）优雅退出会话，worker 立即重新走四步拿新 token——每 30 分钟一次的「服务端踢线」报错重连变成无感重连。

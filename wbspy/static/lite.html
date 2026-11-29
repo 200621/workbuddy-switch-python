@@ -47,6 +47,9 @@ button.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc)
 select,input{background:var(--card);color:var(--ink);border:1px solid var(--line);
   border-radius:10px;padding:8px;font:inherit;width:100%}
 .msel{margin-bottom:8px}
+.sessbar{display:flex;gap:6px;margin-bottom:8px}
+.sessbar select{flex:1}
+.sq{width:40px;padding:8px 0;font-size:15px;flex:none}
 /* 底部导航 */
 nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);
   display:flex;z-index:20;padding-bottom:env(safe-area-inset-bottom)}
@@ -81,6 +84,11 @@ nav button.on{color:var(--acc);font-weight:600}
   </section>
   <!-- 聊天 -->
   <section class="view" id="v-chat">
+    <div class="sessbar">
+      <select id="sess" onchange="switchSess(this.value)"></select>
+      <button class="btn ghost sq" onclick="newSess()" title="新建会话">＋</button>
+      <button class="btn ghost sq" onclick="delSess()" title="删除当前会话">🗑</button>
+    </div>
     <div class="msel"><select id="model"></select></div>
     <div id="chatlog"><div class="empty">发消息开始对话（走账号池网关）</div></div>
     <div class="chatbar">
@@ -131,6 +139,7 @@ function go(v,btn){
   (btn||document.querySelector(`nav button[data-v=${v}]`)).classList.add('on');
   if(v==='dash')loadDash();
   if(v==='auto')loadAuto();
+  if(v==='chat'){renderSess();bindSess(curSess());}
 }
 function toggleSettings(){$('settings').classList.toggle('on');
   $('s-panel').value=panelKey();$('s-gw').value=gwKey();}
@@ -189,8 +198,71 @@ async function runAuto(){
   }catch(e){alert('触发失败：'+e);b.disabled=false;b.textContent='▶ 立即跑一轮';}
 }
 
-/* ---- 聊天 ---- */
-let history=[];
+/* ---- 聊天（多会话，localStorage 持久化） ---- */
+let history=[];   // 当前会话的消息数组（切换会话时重绑）
+function sessAll(){
+  try{return JSON.parse(LS.get('sess')||'[]')}catch(e){return []}
+}
+function sessSave(all){LS.set('sess',JSON.stringify(all))}
+function curId(){return LS.get('cur')}
+function curSess(){
+  const all=sessAll();
+  let s=all.find(x=>x.id===curId());
+  if(!s){                       // 首次使用 / 当前会话被清 → 建第一个
+    s={id:'s'+Date.now(),title:'新对话',model:'',messages:[],ts:Date.now()};
+    all.unshift(s);sessSave(all);LS.set('cur',s.id);
+  }
+  return s;
+}
+function sessTitle(s){
+  const first=(s.messages||[]).find(m=>m.role==='user');
+  return (first?first.content.slice(0,18):s.title||'新对话')||'新对话';
+}
+function renderSess(){
+  const all=sessAll();const cur=curSess();
+  if(!all.find(x=>x.id===cur.id))all.unshift(cur);
+  const list=[...all].sort((a,b)=>(b.ts||0)-(a.ts||0));
+  $('sess').innerHTML=list.map(s=>
+    `<option value="${s.id}"${s.id===cur.id?' selected':''}>${sessTitle(s).replace(/</g,'&lt;')}</option>`).join('');
+}
+function bindSess(s){
+  history=s.messages||[];
+  if(s.model)$('model').value=s.model;
+  $('chatlog').innerHTML=history.length
+    ? history.map(m=>`<div class="msg ${m.role==='user'?'u':'a'}"></div>`).join('')
+    : '<div class="empty">发消息开始对话（走账号池网关）</div>';
+  const els=$('chatlog').querySelectorAll('.msg');
+  history.forEach((m,i)=>{if(els[i])els[i].textContent=m.content});
+  window.scrollTo(0,1e9);
+}
+function switchSess(id){
+  persist();                       // 切走前先把界面上的模型选择存回旧会话
+  LS.set('cur',id);
+  const s=curSess();s.ts=Date.now();sessSave(sessAll());
+  renderSess();bindSess(s);
+}
+function persist(){                // 当前输入状态（模型）落回会话
+  const s=curSess();s.model=$('model').value;s.messages=history;
+  s.ts=Date.now();
+  const all=sessAll();const i=all.findIndex(x=>x.id===s.id);
+  if(i>=0)all[i]=s;else all.unshift(s);
+  sessSave(all);renderSess();
+}
+function newSess(){
+  persist();
+  const s={id:'s'+Date.now(),title:'新对话',model:$('model').value,messages:[],ts:Date.now()};
+  const all=sessAll();all.unshift(s);sessSave(all);LS.set('cur',s.id);
+  renderSess();bindSess(s);
+}
+function delSess(){
+  const s=curSess();
+  if(history.length&&!confirm('删除当前会话（'+sessTitle(s)+'）及其全部消息？'))return;
+  const all=sessAll().filter(x=>x.id!==s.id);
+  sessSave(all);
+  LS.set('cur',all[0]?.id||'');
+  const c=curSess();               // 空了会自动新建
+  renderSess();bindSess(c);
+}
 async function loadModels(){
   try{
     const r=await fetch('/v1/models',{headers:{'Authorization':'Bearer '+gwKey()}});
@@ -239,6 +311,7 @@ async function sendChat(){
     history.push({role:'assistant',content:full});
     if(!full)el.textContent='（空回复）';
   }catch(e){el.textContent='⚠ '+e.message;}
+  persist();                       // 每轮对话落盘（刷新/切屏不丢）
   b.disabled=false;window.scrollTo(0,1e9);
 }
 $('chatin').addEventListener('keydown',e=>{
@@ -253,7 +326,7 @@ async function init(){
       if(r.ok&&r.data.key)LS.set('gw',r.data.key);
     }catch(e){}
   }
-  go('dash');loadDash();loadModels();
+  go('dash');loadDash();loadModels().then(()=>bindSess(curSess()));
 }
 init();
 </script>
