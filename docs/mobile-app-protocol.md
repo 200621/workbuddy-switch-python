@@ -67,3 +67,53 @@
 - 或给沙箱的 wbspy 登录一个真账号，直接探测 `/api/session/messages` 等端点
 
 拿到形状后即可实现「会话」tab（列表 → 消息 → 可选续聊 → 云电脑会话/产物只读）。
+
+---
+
+## 9. 对比逆向补充（2026-11-29 · 桌面端 5.11.6 + 手机 APK 实测）
+
+### 9.1 样本与获取方式
+
+| 端 | 来源 | 校验 |
+|---|---|---|
+| Android APK | `https://download.codebuddy.cn/web/workbuddy/workbuddy-latest.apk` | — |
+| Linux deb 5.11.6 | `GET /v2/update?platform=workbuddy-linux-x64-deb` → url+sha256 | sha256 实测一致 |
+| 桌面安装包命名 | `workbuddy-{darwin,win32,linux}-{arch}`，deb 直链形如 `WorkBuddy-linux-x64-deb-<ver>-<hash>.deb` | |
+
+### 9.2 桌面端 edge-sync/server/index.cjs 关键发现
+
+- **baseUrl 就是 `https://www.workbuddy.cn`**；鉴权 = `Bearer authToken`（本地登录文件里的 token，与 wbspy 同源）+ `X-User-Id` 拦截器注入 + `withCredentials` 兜底；401 自动 refresh 重试
+- **对话 CRUD 全在 REST**（`/console/as/conversations/*`）：
+  - `POST /conversations/v2`＝**建会话**（返回 conversationId + sessionId；幂等码 14295/409）
+  - `GET /conversations/{id}`、`GET /conversations/{id}/session`（返回 E2B 沙箱：`sandboxId`/`e2bDataEndpoint`/运行时 token）
+  - `POST /conversations/batch-get`（ids 1~100）
+  - `POST /conversations/{id}/delete`
+  - `POST /conversations/list`＝**改字段**（重命名/移动），不是列表
+- **桌面端会话列表是本地的**；云端只有迁移/推送：`conversation-sync/migrations/legacy`（本地会话批量上传入云端）、`migrations/pins`、`notify/push`、`devices/online|remote-view`
+- 手机消息实时通道：`convmsg:<uid>`
+
+### 9.3 鉴权平面实测结论（重要）
+
+| 平面 | 凭据 | 实测结果 |
+|---|---|---|
+| `/v2/*` 开放 API | Bearer（azp=invite 桌面 token 即可） | ✅ wbspy 已通 |
+| `/console/as/*`（对话 CRUD） | **Bearer 且 azp=console**；azp=invite → 403 not_authorized | ✅ 已打通（见 9.4） |
+| `/console/api/*`（手机 App 后端） | 实测 Cookie/Bearer/Origin 全 403，疑似 App 专属签发链路 | ❌ 暂不可达 |
+| `/console/*` 网页控制台 | `session` Cookie（浏览器登录后由服务端 Set-Cookie） | Bearer 一律无效 |
+
+**azp=console token 的获取方式（已实测）**：
+```
+POST /v2/plugin/login/send-sms {"phone": "<手机号>"}          → 200
+POST /v2/plugin/login/token
+      {"login_method":"phone","phone":"...","sms_code":"..."} → 200
+data.accessToken 即 azp=console（~28 天有效期）
+```
+`login_method` 支持 `phone/qq/oneid/ioa`；refresh 走 `POST /v2/plugin/auth/token/refresh` + `X-Refresh-Token` 头（wbspy 现有实现）。
+
+### 9.4 wbspy 可落地的能力（桌面平权）
+
+凭 azp=console token：
+- ✅ 读/查/建/删云端会话（含 `batch-get` 批量）
+- ✅ 取会话的 E2B 沙箱信息（sandboxId + 运行时 token + worker URL）→ 可继续探运行时上的消息/文件 API
+- ⏳ 会话列表枚举：云端无 REST 列表（桌面列表在本地 DB）；id 来源=实时 notify/convmsg 通道或 edge-sync 指令应答
+- ❌ 云电脑画面串流（remotedesk alloc/start/urlsign）需要 pushToken/PeerDeviceID，暂缓
