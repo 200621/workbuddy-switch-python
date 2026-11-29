@@ -354,10 +354,10 @@ th{text-transform:uppercase;font-size:10.5px;letter-spacing:.6px}
           <button class="btn sm" id="thrSaveBtn" onclick="saveThreshold(this)" hidden data-i18n="tbe5fbb">保存</button>
           <span class="tag" id="thrCleanTag" style="color:var(--ok)" data-i18n="t9ec2bc">✓ 阈值已生效</span>
         </span>
-        <span class="qmark" data-tip="取号策略说明：<b data-i18n="t509e5f">轮换</b> = 每次请求轮流用号；<b data-i18n="t107262">按优先级</b> = 固定用排最前的账号，积分烧穿阈值自动换积分最高的，直到全部低于阈值（组间互不影响）；<b data-i18n="t192e8e">均衡负载</b> = 按各号剩余额度摊派。先<b data-i18n="ta54d76">查询余额</b>再启用降级更准。表格首列可拖动调整组内优先级。" tabindex="0">?</span>
+        <span class="qmark" data-tip="取号策略说明：<b>轮换</b> = 每次请求轮流用号；<b>按优先级</b> = 固定用排最前的账号，积分烧穿阈值自动换积分最高的，直到全部低于阈值（组间互不影响）；<b>均衡负载</b> = 按各号剩余额度摊派。先<b>查询余额</b>再启用降级更准。表格首列可拖动调整组内优先级。" tabindex="0">?</span>
       </div>
       <table id="accTable"><thead><tr>
-        <th style="width:24px" title="拖动调整优先级（仅同渠道同地区内）"></th><th data-i18n="t3fea7c">状态</th><th data-i18n="t7035c6">账号</th><th data-i18n="tebee05">渠道</th><th data-i18n="t2560b3">地区</th><th>API</th><th data-i18n="te05e6f">余额</th><th>云端</th><th data-i18n="t2b6bc0">操作</th>
+        <th style="width:24px" title="拖动调整优先级（仅同渠道同地区内）"></th><th data-i18n="t3fea7c">状态</th><th data-i18n="t7035c6">账号</th><th data-i18n="tebee05">渠道</th><th data-i18n="t2560b3">地区</th><th>API</th><th data-i18n="te05e6f">余额</th><th data-i18n="t4b2fa8">云端</th><th data-i18n="t2b6bc0">操作</th>
       </tr></thead><tbody></tbody></table>
       <div class="empty" id="accEmpty" hidden data-i18n="kbb30a3">账号库为空，去「登录」页添加账号</div>
     </div>
@@ -449,7 +449,7 @@ th{text-transform:uppercase;font-size:10.5px;letter-spacing:.6px}
         </select>
         <input id="pollCustom" type="number" min="5" max="1440" placeholder="分钟（5~1440）" style="width:150px" hidden>
         <input id="pollDaily" type="time" value="09:00" hidden>
-        <span class="qmark" data-tip="<b data-i18n="t89ff9c">固定间隔轮询</b>：每轮只查签到接口判断是否已签，未签才全量托管；每天首轮全量托管（签到/任务/旅行/抽奖）。<b data-i18n="t465768">每天定点</b>：只在设定时刻跑一次全量托管，适合额度敏感、不想频繁打接口的场景。自定义范围 5~1440 分钟。" tabindex="0">?</span>
+        <span class="qmark" data-tip="<b>固定间隔轮询</b>：每轮只查签到接口判断是否已签，未签才全量托管；每天首轮全量托管（签到/任务/旅行/抽奖）。<b>每天定点</b>：只在设定时刻跑一次全量托管，适合额度敏感、不想频繁打接口的场景。自定义范围 5~1440 分钟。" tabindex="0">?</span>
       </div>
       <div class="row" style="margin-bottom:12px">
         <b data-i18n="k38105c">结果推送：</b>
@@ -591,7 +591,7 @@ th{text-transform:uppercase;font-size:10.5px;letter-spacing:.6px}
           <button class="btn" id="pkSaveBtn" onclick="panelKeySave(this)" hidden data-i18n="tfbc5f1">保存密钥</button>
           <button class="btn ghost" onclick="panelKeyClear(this)" data-i18n="t96d908">一键关闭</button>
         </div>
-        <span class="qmark" data-tip="面板锁：可选功能，<b data-i18n="tda6940">默认关闭</b>。开启后本面板所有管理接口要求密钥（网关 /v1 不受影响）；输入一次本浏览器自动记住，不影响日常使用。家庭路由器已做设备隔离时无需开启。" tabindex="0">?</span>
+        <span class="qmark" data-tip="面板锁：可选功能，<b>默认关闭</b>。开启后本面板所有管理接口要求密钥（网关 /v1 不受影响）；输入一次本浏览器自动记住，不影响日常使用。家庭路由器已做设备隔离时无需开启。" tabindex="0">?</span>
       </div>
 
       <div class="gwSec">
@@ -774,7 +774,7 @@ const api = (p, opt) => {
   return fetch(p + (p.includes('?') ? '&' : '?') + location.search.slice(1), opt)
     .then(async r => {
       if (r.status === 401 && p.startsWith('/api/')) {
-        const k = prompt('t("kcdce5a")');
+        const k = prompt(t("kcdce5a"));
         if (k) { localStorage.setItem('wbspyPanelKey', k.trim());
                  return api(p, opt); }
       }
@@ -795,7 +795,7 @@ function toast(msg, ok = true) {
 async function busy(btn, fn) {
   if (!btn || btn.disabled) return;
   const old = btn.textContent;
-  btn.disabled = true; btn.textContent = 't("tef46b1")';
+  btn.disabled = true; btn.textContent = t("tef46b1");
   try { await fn(); } finally { btn.disabled = false; btn.textContent = old; }
 }
 
@@ -852,7 +852,7 @@ async function loadHealth() {
     const bg = errs ? 'var(--bad-bg)' : 'var(--warn-bg, rgba(255,212,38,.12))';
     const fg = errs ? 'var(--bad-fg)' : 'var(--warn)';
     bar.style.background = bg;
-    bar.innerHTML = `<b style="color:${fg};cursor:pointer" onclick="toggleHealthList()">⚠ ${errs ? errs + 't("k6d0d23")' : alerts.length + 't("t2cd34a")'}需要处理（点击收起）</b>
+    bar.innerHTML = `<b style="color:${fg};cursor:pointer" onclick="toggleHealthList()">⚠ ${errs ? errs + t("k6d0d23") : alerts.length + t("t2cd34a")}需要处理（点击收起）</b>
       <span style="color:var(--dim);margin-left:10px">${d.alive}/${d.total} 个账号可用 —— ${laneBits}</span>
       <div id="healthList" style="margin-top:8px;display:grid;gap:6px">
         ${alerts.map(a => `
@@ -899,29 +899,29 @@ async function saveChannelHide() {
   const disabled = [...document.querySelectorAll('#chHideList input:checked')].map(i => i.dataset.ch);
   const r = await api('/api/settings/channel-hide', {method: 'POST',
       headers: {'Content-Type': 'application/json'}, body: JSON.stringify({disabled})});
-  r.ok ? toast('t("k58f3d5")' + (disabled.length ? '' : 't("k0db558")'))
-       : toast(r.error || 't("t5056e6")', false);
+  r.ok ? toast(t("k58f3d5") + (disabled.length ? '' : t("k0db558")))
+       : toast(r.error || t("t5056e6"), false);
   loadChannelHide();
 }
 
 // -- 诊断：一键排查现场 + 报告复制（发给 AI 排障）--
 async function runDiag() {
   const btn = $('#diagBtn'), out = $('#diagOut');
-  btn.disabled = true; btn.textContent = 't("t20188b")';
+  btn.disabled = true; btn.textContent = t("t20188b");
   try {
     const d = await api('/api/diagnose');
     out.textContent = d.report || '';
     out.hidden = !d.report;
     $('#diagCopyBtn').hidden = !d.report;
-    $('#diagState').textContent = d.report ? ('t("k5e03f6")' + (d.generated_at || '')) : '';
+    $('#diagState').textContent = d.report ? (t("k5e03f6") + (d.generated_at || '')) : '';
   } catch (e) {
-    toast('t("k40bfa8")' + (e.message || e), false);
+    toast(t("k40bfa8") + (e.message || e), false);
   }
-  btn.disabled = false; btn.textContent = 't("tb3f0ff")';
+  btn.disabled = false; btn.textContent = t("tb3f0ff");
 }
 async function copyDiag() {
   const text = ($('#diagOut').textContent || '').trim();
-  if (!text) { toast('t("k1a0f89")', false); return; }
+  if (!text) { toast(t("k1a0f89"), false); return; }
   let done = false;   // http:// 局域网是非安全上下文，clipboard API 多半不可用 → 降级
   try {
     if (navigator.clipboard && window.isSecureContext) {
@@ -937,8 +937,8 @@ async function copyDiag() {
     try { done = document.execCommand('copy'); } catch {}
     ta.remove();
   }
-  toast(done ? 't("kad6abb")'
-             : 't("k2a7788")', done);
+  toast(done ? t("kad6abb")
+             : t("k2a7788"), done);
 }
 setInterval(loadHealth, 10000);
 loadHealth();
@@ -995,11 +995,11 @@ function renderHealth(d) {
   const level = h.level || 'ok';
   const issues = h.issues || [];
   el.className = 'healthBanner ' + level;
-  const title = level === 'ok' ? 't("ka1651b")'
-              : level === 'error' ? 't("k96f040")' : 't("kcd0219")';
+  const title = level === 'ok' ? t("ka1651b")
+              : level === 'error' ? t("k96f040") : t("kcd0219");
   const acc = (d.accounts || {});
   const sub = level === 'ok'
-    ? `全部检查项通过 · ${acc.total || 0} 个账号（${acc.api_ready || 0} 个可用）· 手机网关${(d.mobile||{}).connected ? 't("t68a3bf")' : 't("k220fae")'}`
+    ? `全部检查项通过 · ${acc.total || 0} 个账号（${acc.api_ready || 0} 个可用）· 手机网关${(d.mobile||{}).connected ? t("t68a3bf") : t("k220fae")}`
     : issues.map(i => `· ${i.text}`).join('<br>');
   const meta = `自动巡检 · ${new Date().toTimeString().slice(0,5)}`;
   el.innerHTML = _HEALTH_ICONS[level] +
@@ -1014,20 +1014,20 @@ function renderDashCards(d) {
   const nAcc = Object.keys(per).length;
   const okN = Object.values(per).filter(x => {
     const s = x && x.summary || {}; const txt = JSON.stringify(s);
-    return txt.includes('t("t197e17")') || txt.includes('t("tf37761")') || txt.includes('t("t05f7f9")');
+    return txt.includes(t("t197e17")) || txt.includes(t("tf37761")) || txt.includes(t("t05f7f9"));
   }).length;
   const round = ch.at ? new Date(ch.at) : null;
-  const when = round ? `最近 ${String(round.getHours()).padStart(2,'0')}:${String(round.getMinutes()).padStart(2,'0')}` : 't("tc9b919")';
+  const when = round ? `最近 ${String(round.getHours()).padStart(2,'0')}:${String(round.getMinutes()).padStart(2,'0')}` : t("tc9b919");
   const recent = usage.recent || {requests: 0, errors: 0};
   const recentTxt = recent.requests >= 5
       ? `近 10 分钟可用率 ${Math.round((1 - recent.errors / recent.requests) * 100)}%`
-      : 't("k58997d")';
+      : t("k58997d");
   const cards = [
-    {lbl:'t("t1b5eb5")', num:String(acc.total ?? 0), sub:`${acc.api_ready ?? 0} 个可用 · ${(Object.keys(acc.by_channel||{})).length} 个渠道`, tab:'accounts'},
-    {lbl:'t("tc789e2")', num:nAcc ? `${okN}<span class="unit">/${nAcc}</span>` : '—', sub:when + (d.auto_enabled ? 't("k24b626")' : 't("k2bae47")'), tab:'auto'},
-    {lbl:'t("tc30ea0")', num:acc.credits_sum != null ? _dashFmt(acc.credits_sum) : '—', sub:`${acc.credits_known ?? 0} 个账号有缓存余额`, tab:'accounts'},
-    {lbl:'t("t70350e")', num:_dashFmt(usage.today_requests ?? 0), sub:`${recentTxt} · 7 日 ${_dashFmt(usage.week_requests||0)} 次 ${usage.week_errors||0} 错`, tab:'gateway'},
-    {lbl:'t("t841e00")', num:mobile.connected ? 't("t68a3bf")' : (mobile.enabled ? 't("tdee028")' : 't("t869709")'), sub:mobile.enabled ? 't("kee05eb")' : 't("k997d6c")', tab:'gateway'},
+    {lbl:t("t1b5eb5"), num:String(acc.total ?? 0), sub:`${acc.api_ready ?? 0} 个可用 · ${(Object.keys(acc.by_channel||{})).length} 个渠道`, tab:'accounts'},
+    {lbl:t("tc789e2"), num:nAcc ? `${okN}<span class="unit">/${nAcc}</span>` : '—', sub:when + (d.auto_enabled ? t("k24b626") : t("k2bae47")), tab:'auto'},
+    {lbl:t("tc30ea0"), num:acc.credits_sum != null ? _dashFmt(acc.credits_sum) : '—', sub:`${acc.credits_known ?? 0} 个账号有缓存余额`, tab:'accounts'},
+    {lbl:t("t70350e"), num:_dashFmt(usage.today_requests ?? 0), sub:`${recentTxt} · 7 日 ${_dashFmt(usage.week_requests||0)} 次 ${usage.week_errors||0} 错`, tab:'gateway'},
+    {lbl:t("t841e00"), num:mobile.connected ? t("t68a3bf") : (mobile.enabled ? t("tdee028") : t("t869709")), sub:mobile.enabled ? t("kee05eb") : t("k997d6c"), tab:'gateway'},
   ];
   $('#dashCards').innerHTML = cards.map((c,i) => `
     <div class="dashCard" onclick="gotoTab('${c.tab}')">
@@ -1141,8 +1141,8 @@ function clFmt(text){                       // 轻量 markdown：### 标题 / **
 async function loadChangelog(){
   try{
     const r = await api('/api/changelog');
-    if (!r.ok) throw new Error(r.error || 't("ta892a2")');
-    $('#clCurVer').textContent = 't("ta8f505")' + r.data.current;
+    if (!r.ok) throw new Error(r.error || t("ta892a2"));
+    $('#clCurVer').textContent = t("ta8f505") + r.data.current;
     const list = $('#changelogList');
     list.innerHTML = r.data.entries.length ? '' : '<p class="pill">没找到 CHANGELOG.md（pip 安装形态可能未随包分发）。</p>';
     for (const e of r.data.entries){
@@ -1155,7 +1155,7 @@ async function loadChangelog(){
         `<div class="cl-body">${clFmt(e.body)}</div>`;
       list.appendChild(card);
     }
-  }catch(e){ toast('t("k2dd253")' + (e.message || e), false); }
+  }catch(e){ toast(t("k2dd253") + (e.message || e), false); }
 }
 function updToHistory(){
   $('#updModal').classList.remove('on');
@@ -1197,14 +1197,14 @@ async function loadChannels() {
     <div class="chan">
       <b>${c.name}</b><span class="org">${c.org}</span>
       <div style="margin:4px 0">${c.methods.map(m =>
-        `<span class="badge">${{qr:'t("t2217a0")',browser:'t("t9ed470")',local:'t("tbbe5d4")'}[m]||m}</span>`).join('')}
+        `<span class="badge">${{qr:t("t2217a0"),browser:t("t9ed470"),local:t("tbbe5d4")}[m]||m}</span>`).join('')}
         ${seg('auto')}${divider}${seg('manual')}
         ${c.managed ? '<span class="badge" style="background:var(--ok-bg);color:var(--ok-fg)">签到·已托管</span>' : ''}
       </div>
       <p>${c.note}</p>
       <div class="row">
         ${c.methods.map(m => `<button class="btn sm" onclick="startLogin('${c.id}','${m}')">${
-          {qr:'t("tc2cfc5")',browser:'t("t16395c")',local:'t("te18326")'}[m]}</button>`).join('')}
+          {qr:t("tc2cfc5"),browser:t("t16395c"),local:t("te18326")}[m]}</button>`).join('')}
       </div>
     </div>`;
   }).join('');
@@ -1217,8 +1217,8 @@ async function startLogin(channel, method) {
     body: JSON.stringify({channel, method})});
   if (!r.ok) return alert(r.error);
   const d = r.data;
-  $('#mTitle').textContent = channelName(channel) + ' · ' + {qr:'t("tc2cfc5")',browser:'t("te0c128")',device:'t("kb84349")',local:'t("te7f02a")',manual:'t("ta73424")',done:'t("tab3f2e")'}[d.kind];
-  $('#mNote').textContent = d.message || 't("ke4cd48")';
+  $('#mTitle').textContent = channelName(channel) + ' · ' + {qr:t("tc2cfc5"),browser:t("te0c128"),device:t("kb84349"),local:t("te7f02a"),manual:t("ta73424"),done:t("tab3f2e")}[d.kind];
+  $('#mNote').textContent = d.message || t("ke4cd48");
   $('#qr').innerHTML = d.qr_svg || '';
   $('#qr').style.display = d.qr_svg ? '' : 'none';   // 没码就别硬渲染
   const codeBox = $('#mCode');
@@ -1231,22 +1231,22 @@ async function startLogin(channel, method) {
   $('#modal').classList.add('on');
   clearInterval(pollTimer);
   if (d.kind === 'qr' || d.kind === 'browser' || d.kind === 'device') {
-    $('#mNote').textContent = (d.message || 't("ke4cd48")') + 't("k798082")';
+    $('#mNote').textContent = (d.message || t("ke4cd48")) + t("k798082");
     pollTimer = setInterval(async () => {
       const r = await api('/api/login/poll/' + d.ticket);
-      if (!r.ok) { $('#mNote').textContent = '✗ ' + (r.error || 't("k80899b")'); return; }
+      if (!r.ok) { $('#mNote').textContent = '✗ ' + (r.error || t("k80899b")); return; }
       const p = r.data || r;
       if (p.status === 'success') {
         clearInterval(pollTimer);
         $('#qr').innerHTML = '<div style="padding:56px 20px;font-size:34px;font-weight:600;color:var(--ok)">✓ 登录成功</div>';
-        $('#mNote').textContent = 't("tf255ff")' + ((p.document && p.document.label) || '') + 't("k625dc5")';
+        $('#mNote').textContent = t("tf255ff") + ((p.document && p.document.label) || '') + t("k625dc5");
         setTimeout(() => { closeModal(); loadChannels(); }, 1800);
       } else if (p.status === 'failed' || p.status === 'expired') {
         clearInterval(pollTimer);
         $('#qr').innerHTML = ''; $('#qr').style.display = 'none';
-        $('#mNote').textContent = '✗ ' + (p.error || 't("kf5ad2b")');
+        $('#mNote').textContent = '✗ ' + (p.error || t("kf5ad2b"));
       } else {
-        $('#mNote').textContent = (p.message || 't("ke4cd48")') + 't("kedc17f")';
+        $('#mNote').textContent = (p.message || t("ke4cd48")) + t("kedc17f");
       }
     }, 3000);
   }
@@ -1256,27 +1256,27 @@ function closeModal() { clearInterval(pollTimer); $('#modal').classList.remove('
 // -- 更新检查（三层：Release / main 提交 / 幽灵版本；只提示，不自动升级） --
 async function checkUpdate(btn) {
   const old = btn.textContent;
-  btn.textContent = 't("t16ac90")'; btn.disabled = true;
+  btn.textContent = t("t16ac90"); btn.disabled = true;
   try {
     const r = await api('/api/update/check');
     const d = r.data || r;
-    if (!d.ok) { alert(d.error + 't("kd5e36c")' + d.url); return; }
+    if (!d.ok) { alert(d.error + t("kd5e36c") + d.url); return; }
     if (!d.update_available && !d.ghost && d.main_sync !== 'ahead') {
-      alert('t("k15ebda")' + d.current + '）'); return;
+      alert(t("k15ebda") + d.current + '）'); return;
     }
     let msg = d.update_available
-      ? 't("k2acbcb")' + d.current + ' → v' + d.latest + '\n\n' + (d.notes || '').slice(0, 300)
-      : 't("ka51d0e")' + d.latest + '）';
+      ? t("k2acbcb") + d.current + ' → v' + d.latest + '\n\n' + (d.notes || '').slice(0, 300)
+      : t("ka51d0e") + d.latest + '）';
     if (d.ghost) {
-      msg += 't("kd22829")' + d.current + 't("k01eded")'
-           + 't("k55965b")';
+      msg += t("kd22829") + d.current + t("k01eded")
+           + t("k55965b");
     }
     if (d.main_sync === 'ahead') {
-      msg += 't("k007117")' + (d.local_commit || '?')
+      msg += t("k007117") + (d.local_commit || '?')
            + ' → ' + (d.main_commit || '?')
-           + 't("k4f1235")';
+           + t("k4f1235");
     }
-    if (confirm(msg + 't("k99692c")')) {
+    if (confirm(msg + t("k99692c"))) {
       window.open(d.url, '_blank');
     }
   } finally {
@@ -1285,9 +1285,9 @@ async function checkUpdate(btn) {
 }
 let _chanNames = {};                    // /api/channels 动态名优先（后端维护）
 function channelName(id) {
-  return _chanNames[id] || ({buddy:'t("k5f0f70")', workbuddy:'t("kda0e50")',
-    raccoon:'Raccoon', doubao:'t("t087140")', cline:'Cline', qoder:'Qoder',
-    qodercn:'t("ka7f29a")', zcode:'ZCode', trae:'Trae CN', gemini:'Gemini',
+  return _chanNames[id] || ({buddy:t("k5f0f70"), workbuddy:t("kda0e50"),
+    raccoon:'Raccoon', doubao:t("t087140"), cline:'Cline', qoder:'Qoder',
+    qodercn:t("ka7f29a"), zcode:'ZCode', trae:'Trae CN', gemini:'Gemini',
     lobsterai:'LobsterAI', loomy:'Loomy', minimax:'MiniMax',
     codearts:'CodeArts'})[id] || id;
 }
@@ -1306,7 +1306,7 @@ async function loadAccounts() {
   const dist = (gs.data && gs.data.distribution) || 'round-robin';
   $('#distSel').value = dist;
   $('#thrWrap').hidden = dist !== 'priority';      // 阈值只在优先级策略下有意义
-  $('#accCount').textContent = list.length + 't("t64d79c")';
+  $('#accCount').textContent = list.length + t("t64d79c");
   $('#accEmpty').hidden = list.length > 0;
   $('#accTable').style.display = list.length ? '' : 'none';
   const qid = u => 'quota-' + String(u).replace(/[^a-zA-Z0-9-]/g, '');
@@ -1314,13 +1314,13 @@ async function loadAccounts() {
     const c = a.credits;
     const low = typeof c === 'number' && c < _thr;
     const cred = typeof c === 'number'
-      ? `<b style="${low ? 'color:var(--bad)' : ''}">${c}</b>${low ? 't("k11ee9f")' : ''}` : '—';
+      ? `<b style="${low ? 'color:var(--bad)' : ''}">${c}</b>${low ? t("k11ee9f") : ''}` : '—';
     const drag = dist === 'priority'
-      ? `<td class="drag-handle" title="t("kd474e3")" style="cursor:grab;user-select:none">☰</td>` : '<td></td>';
+      ? `<td class="drag-handle" title=t("kd474e3") style="cursor:grab;user-select:none">☰</td>` : '<td></td>';
     return `<tr draggable="${dist === 'priority'}" data-uid="${a.uid}" data-group="${a.group}">
     ${drag}
     <td><span class="dot ${a.api_ready ? 'g' : (a.protected ? 'y' : 'r')}"></span>${
-      a.api_ready ? 't("td0315d")' : (a.protected ? 't("t6ca5c0")' : 't("tb6d7dc")')}</td>
+      a.api_ready ? t("td0315d") : (a.protected ? t("t6ca5c0") : t("tb6d7dc"))}</td>
     <td>${a.label}</td><td>${a.channel || a.domain || '—'}</td><td>${_regionText(a)}</td>
     <td>${a.api_ready ? '✓' : '—'}</td>
     <td id="${qid(a.uid)}">${cred}</td>
@@ -1332,7 +1332,7 @@ async function loadAccounts() {
   };
   // 按「渠道:地区」分组渲染（= 优先级分组，组内才可拖拽排序）
   const groups = {};
-  for (const a of list) (groups[a.group || a.channel || 't("t0f52c7")'] = groups[a.group || a.channel || 't("t0f52c7")'] || []).push(a);
+  for (const a of list) (groups[a.group || a.channel || t("t0f52c7")] = groups[a.group || a.channel || t("t0f52c7")] || []).push(a);
   $('#accTable tbody').innerHTML = Object.entries(groups).map(([g, accs]) =>
     `<tr><td colspan="9" style="background:var(--panel-2,#f6f6f6);font-weight:600;font-size:12px;padding:5px 8px">
        ${g.replace(':', ' · ')} <span class="tag">${accs.length} 个</span>${
@@ -1386,7 +1386,7 @@ function bindAccDrag() {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({group, uids})
     });
-    r.ok ? toast('t("kcaa5b8")') : toast(r.error || 't("t5056e6")', false);
+    r.ok ? toast(t("kcaa5b8")) : toast(r.error || t("t5056e6"), false);
     dragged.style.opacity = '';
     dragged = null;
   });
@@ -1396,9 +1396,9 @@ async function setDistribution(v) {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({distribution: v})
   });
-  if (!r.ok) return toast(r.error || 't("t192cda")', false);
-  toast(v === 'priority' ? 't("kc8a90d")'
-        : v === 'balanced' ? 't("k889eed")' : 't("kcda10c")');
+  if (!r.ok) return toast(r.error || t("t192cda"), false);
+  toast(v === 'priority' ? t("kc8a90d")
+        : v === 'balanced' ? t("k889eed") : t("kcda10c"));
   loadAccounts();                                  // 重渲染（把手列/分组标题随策略变化）
 }
 async function saveThreshold(btn) {
@@ -1408,16 +1408,16 @@ async function saveThreshold(btn) {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({priority_threshold: +v})
     });
-    if (!r.ok) return toast(r.error || 't("t5056e6")', false);
+    if (!r.ok) return toast(r.error || t("t5056e6"), false);
     _thr = r.data.priority_threshold;
     $('#thrInput').value = _thr;                   // 对齐服务端真值（防越界值回显偏差）
     if (DirtyUI.forms.thr) DirtyUI.forms.thr.snap();
-    toast(_thr > 0 ? `积分降级阈值已保存：${_thr}（热生效）` : 't("k2a43f2")');
+    toast(_thr > 0 ? `积分降级阈值已保存：${_thr}（热生效）` : t("k2a43f2"));
     loadAccounts();                                // 重渲染标红
   });
 }
 async function loadCredits(btn) {
-  const old = btn.textContent; btn.textContent = 't("t33855b")'; btn.disabled = true;
+  const old = btn.textContent; btn.textContent = t("t33855b"); btn.disabled = true;
   try {
     const r = await api('/api/credits');
     for (const row of (r.data || [])) {
@@ -1430,17 +1430,17 @@ async function loadCredits(btn) {
         ? `<span class="tag">最快 ${new Date(c.nearest_expiry).toLocaleDateString()} 到期</span>` : '';
       const t = typeof c.total === 'number' ? c.total : 0;
       const low = t < _thr;
-      cell.innerHTML = `<b style="${low ? 'color:var(--bad)' : ''}">${t}</b> 积分 ${exp}${low ? 't("k11ee9f")' : ''}`;
+      cell.innerHTML = `<b style="${low ? 'color:var(--bad)' : ''}">${t}</b> 积分 ${exp}${low ? t("k11ee9f") : ''}`;
       cell.title = (c.packages || []).map(p =>
-        `${p.name}: 剩 ${p.remain}/${p.size}${p.monthly ? 't("t9c1bab")' : ''}`).join('\n') || 't("ke55bb0")';
+        `${p.name}: 剩 ${p.remain}/${p.size}${p.monthly ? t("t9c1bab") : ''}`).join('\n') || t("ke55bb0");
     }
-  } catch (e) { alert('t("kc19d42")' + e); }
+  } catch (e) { alert(t("kc19d42") + e); }
   btn.textContent = old; btn.disabled = false;
 }
 async function rmAccount(uid, domain) {
-  if (!confirm('t("k778329")')) return;
+  if (!confirm(t("k778329"))) return;
   const r = await api('/api/accounts/' + uid + (domain ? '?domain=' + encodeURIComponent(domain) : ''), {method: 'DELETE'});
-  r.ok ? toast('t("k61a03b")') : toast(r.error || 't("tf1e236")', false);
+  r.ok ? toast(t("k61a03b")) : toast(r.error || t("tf1e236"), false);
   loadAccounts();
 }
 
@@ -1452,15 +1452,15 @@ async function cloudAuth(uid, label) {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({phone})
   });
-  if (!r.ok) return toast(r.error || '验证码发送失败', false);
-  toast('验证码已下发，请查收短信');
-  const code = prompt('输入收到的验证码：');
+  if (!r.ok) return toast(r.error || t("t152bbc"), false);
+  toast(t("k55fd2b"));
+  const code = prompt(t("k7d8505"));
   if (!code) return;
   r = await api('/api/cloud/sms/exchange', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({uid, phone, code})
   });
-  r.ok ? toast('云端授权成功') : toast(r.error || '换票失败', false);
+  r.ok ? toast(t("te0a02d")) : toast(r.error || t("ta4a619"), false);
   loadAccounts();
 }
 
@@ -1468,22 +1468,22 @@ async function cloudAuth(uid, label) {
 async function autoRun() {
   const r = await api('/api/automation/run', {method: 'POST'});
   if (!r.ok) return toast(r.error, false);
-  toast('t("kb7aeaf")');
+  toast(t("kb7aeaf"));
   pollAuto();
 }
 async function autoToggle() {
   const r = await api('/api/automation/toggle', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({enabled: $('#autoPoll').textContent.includes('t("ta51c37")')})
+    body: JSON.stringify({enabled: $('#autoPoll').textContent.includes(t("ta51c37"))})
   });
   if (!r.ok) return toast(r.error, false);
   pollAuto();
-  toast('t("kf6708d")' + (r.data.enabled ? 't("ke9ca38")' : 't("t869709")'), true);
+  toast(t("kf6708d") + (r.data.enabled ? t("ke9ca38") : t("t869709")), true);
 }
 // -- 手机连接 --
 async function mobileToggle() {
-  const on = $('#mobileConn').textContent.includes('t("ta51c37")');
+  const on = $('#mobileConn').textContent.includes(t("ta51c37"));
   const r = await api('/api/mobile/connection', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
@@ -1491,24 +1491,24 @@ async function mobileToggle() {
   });
   if (!r.ok) return toast(r.error, false);
   pollMobile();
-  toast(on ? 't("k9e5a57")'
-           : 't("kb3f605")', true);
+  toast(on ? t("k9e5a57")
+           : t("kb3f605"), true);
 }
 function pollMobile() {
   api('/api/mobile/connection').then(r => {
     if (!r.ok) return;
     const d = r.data;
-    $('#mobileConn').textContent = d.enabled ? 't("k16e943")' : 't("k63987a")';
+    $('#mobileConn').textContent = d.enabled ? t("k16e943") : t("k63987a");
     $('#mobileConn').className = 'btn ' + (d.enabled ? '' : 'ghost');
     const accs = d.accounts || [];
     const onlineCnt = accs.filter(a => a.connected).length;
     const dev = (d.device_name || 'wbspy') + (accs.length ? ` · ${onlineCnt}/${accs.length} 账号在线` : '');
     $('#mobileDevice').textContent = onlineCnt
-      ? dev + ' · ' + accs.filter(a => a.connected).map(a => 't("tc2c424")' + a.uid.slice(0, 8) + '…').join('、')
+      ? dev + ' · ' + accs.filter(a => a.connected).map(a => t("tc2c424") + a.uid.slice(0, 8) + '…').join('、')
       : dev;
     const online = d.enabled && d.connected;
-    $('#mobileState').textContent = online ? 't("k422b07")'
-      : (d.enabled ? (d.running ? ' connecting…' : 't("td07539")') : 't("taa71c7")');
+    $('#mobileState').textContent = online ? t("k422b07")
+      : (d.enabled ? (d.running ? ' connecting…' : t("td07539")) : t("taa71c7"));
     $('#mobileState').style.color = online ? 'var(--ok)' : '';
     const err = d.last_error || '';
     $('#mobileErrRow').hidden = !err;
@@ -1533,7 +1533,7 @@ async function pollSave(btn) {
   } else {
     const v = $('#pollPreset').value;
     const mins = v === 'custom' ? parseInt($('#pollCustom').value) : parseInt(v);
-    if (!mins || mins < 5 || mins > 1440) return alert('t("k85559c")');
+    if (!mins || mins < 5 || mins > 1440) return alert(t("k85559c"));
     body.interval_minutes = mins;
   }
   await busy(btn, async () => {
@@ -1547,12 +1547,12 @@ async function pollSave(btn) {
     const desc = r.data.mode === 'daily'
       ? `每天 ${r.data.daily_at} 定点`
       : `每 ${r.data.interval_minutes} 分钟轮询`;
-    toast(`托管节奏已保存并生效：${desc}` + (r.data.notify_url ? 't("k4b6f6f")' : ''));
+    toast(`托管节奏已保存并生效：${desc}` + (r.data.notify_url ? t("k4b6f6f") : ''));
     if (DirtyUI.forms.poll) DirtyUI.forms.poll.snap();    // 保存成功 → 按钮归位成「已保存」tag
   });
 }
 async function serviceRestart() {
-  if (!confirm('t("ke46dd9")')) return;
+  if (!confirm(t("ke46dd9"))) return;
   await api('/api/system/restart', {method: 'POST'});
   setTimeout(() => location.reload(), 4000);
 }
@@ -1566,17 +1566,17 @@ function histRowsHtml(hist) {
     const detail = (h.results || []).map(r => {
       const parts = Object.entries(r.summary || {}).map(([k, v]) =>
         typeof v === 'string' ? `${k}: ${v}` : `${k}: ${JSON.stringify(v)}`);
-      return `<div><b>${r.label}</b> —— ${parts.join(' · ') || 't("t87cfb9")'}</div>`;
+      return `<div><b>${r.label}</b> —— ${parts.join(' · ') || t("t87cfb9")}</div>`;
     }).join('');
     return `<tr><td>${when}</td><td>${badge}</td><td style="font-size:12px">${detail}</td></tr>`;
   }).join('');
 }
 async function pollAuto() {
   const r = await api('/api/automation/status');
-  $('#autoState').textContent = r.data.running ? 't("tdda5d1")'
-    : (r.data.enabled ? 't("t982b5d")' : 't("tb145e4")');
+  $('#autoState').textContent = r.data.running ? t("tdda5d1")
+    : (r.data.enabled ? t("t982b5d") : t("tb145e4"));
   $('#autoRun').disabled = r.data.running;
-  $('#autoPoll').textContent = r.data.enabled ? 't("k0f86e6")' : 't("kdc7fbf")';
+  $('#autoPoll').textContent = r.data.enabled ? t("k0f86e6") : t("kdc7fbf");
   // 回填托管节奏（不覆盖用户正在编辑的值——仅首次加载时同步）
   if (!window._pollCfgLoaded) {
     $('#pollMode').value = r.data.mode || 'interval';
@@ -1598,8 +1598,8 @@ async function pollAuto() {
   const lb = $('#autoLogBox');
   if (lb) {
     const lines = r.data.log || [];
-    const txt = lines.join('\n') || 't("k957fb5")';
-    $('#autoLogTag').textContent = r.data.running ? 't("k5778a3")' : 't("kc4e2b5")';
+    const txt = lines.join('\n') || t("k957fb5");
+    $('#autoLogTag').textContent = r.data.running ? t("k5778a3") : t("kc4e2b5");
     if (lb.textContent !== txt) {
       const stick = lb.scrollHeight - lb.scrollTop - lb.clientHeight < 40;
       lb.textContent = txt;
@@ -1650,7 +1650,7 @@ async function loadLogDrawer() {
     if (sig === _liveSig) return;            // 内容没变：跳过重绘
     _liveSig = sig;
     const stick = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-    el.textContent = log.join('\n') || 't("k957fb5")';
+    el.textContent = log.join('\n') || t("k957fb5");
     if (stick) el.scrollTop = el.scrollHeight;
   }
 }
@@ -1665,7 +1665,7 @@ async function loadHistToDrawer() {
       const lines = (h.results || []).map(rr => {
         const parts = Object.entries(rr.summary || {}).map(([k, v]) =>
           typeof v === 'string' ? `${k}: ${v}` : `${k}: ${JSON.stringify(v)}`);
-        return `<div class="line"><b>${rr.label}</b> —— ${parts.join(' · ') || 't("t87cfb9")'}</div>`;
+        return `<div class="line"><b>${rr.label}</b> —— ${parts.join(' · ') || t("t87cfb9")}</div>`;
       }).join('');
       return `<div class="hcard"><div class="when">${when} · ${ok}</div>${lines}</div>`;
     }).join('') : '<div class="empty">还没有运行记录。</div>';
@@ -1677,7 +1677,7 @@ async function copyLog() {
   const map = {live: '#ldLive', hist: '#ldHist', debug: '#ldDebugList'};
   const el = document.querySelector(map[logTabCur] || '#ldLive');
   const text = (el ? el.innerText : '').trim();
-  if (!text) { toast('t("kf04ee3")', false); return; }
+  if (!text) { toast(t("kf04ee3"), false); return; }
   // http:// 局域网访问属于非安全上下文，navigator.clipboard 多半不可用 → textarea 降级
   let done = false;
   try {
@@ -1695,7 +1695,7 @@ async function copyLog() {
     ta.remove();
   }
   toast(done ? `已复制 ${text.split('\n').length} 行日志到剪贴板`
-             : 't("k5f2454")', done);
+             : t("k5f2454"), done);
 }
 
 // -- 调试日志：客户端调网关的来龙去脉（发了什么密钥/ body 摘要 / 响应状态）--
@@ -1709,7 +1709,7 @@ async function loadDebugToDrawer() {
   const r = await api('/api/debug-logs');
   if (!r.ok) return;
   _dbgOn = !!r.data.on;
-  $('#dbgToggle').textContent = _dbgOn ? 't("tf8cf43")' : 't("td2aeab")';
+  $('#dbgToggle').textContent = _dbgOn ? t("tf8cf43") : t("td2aeab");
   $('#dbgToggle').style.color = _dbgOn ? 'var(--ok)' : 'var(--dim)';
   const logs = r.data.logs || [];
   const sig = logs.length + ':' + (logs.length ? logs[0].t : '');
@@ -1733,7 +1733,7 @@ async function toggleDebug() {
   const r = await api('/api/debug-logs', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({on: !_dbgOn})});
-  if (r.ok) { _dbgOn = !!r.data.on; toast(`调试日志已${_dbgOn ? 't("t4ba927")' : 't("t869709")'}`); }
+  if (r.ok) { _dbgOn = !!r.data.on; toast(`调试日志已${_dbgOn ? t("t4ba927") : t("t869709")}`); }
   else toast(r.error, false);
   _dbgSig = '';
   loadDebugToDrawer();
@@ -1753,7 +1753,7 @@ async function pollLogBadge() {
       $('#logBadge').hidden = true;
       if (logTabCur === 'live') {
         const el = $('#ldLive');
-        el.textContent = (r.data.log || []).join('\n') || 't("k957fb5")';
+        el.textContent = (r.data.log || []).join('\n') || t("k957fb5");
         el.scrollTop = el.scrollHeight;
       }
     } else {
@@ -1783,23 +1783,23 @@ async function snapSave(btn) {
     const r = await api('/api/switch/save', {method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({name: $('#snapName').value, region: $('#snapRegion').value})});
-    r.ok ? toast('t("k18d560")' + ($('#snapName').value || 't("k1cfecc")')) : toast(r.error, false);
+    r.ok ? toast(t("k18d560") + ($('#snapName').value || t("k1cfecc"))) : toast(r.error, false);
     loadSnapshots();
   });
 }
 async function snapSwitch(name) {
-  if (!confirm('t("k401c3a")' + name + 't("k3bea90")')) return;
+  if (!confirm(t("k401c3a") + name + t("k3bea90"))) return;
   const r = await api('/api/switch/switch', {method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({name, region: $('#snapRegion').value})});
-  alert(r.ok ? 't("k572006")' : '✗ ' + r.error);
+  alert(r.ok ? t("k572006") : '✗ ' + r.error);
   loadSnapshots();
 }
 async function snapRestore() {
   const r = await api('/api/switch/restore', {method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({region: $('#snapRegion').value})});
-  alert(r.ok ? 't("kf548c4")' : '✗ ' + r.error);
+  alert(r.ok ? t("kf548c4") : '✗ ' + r.error);
 }
 
 // -- 我的模型（已入库账号可调用索引）+ 聚合渠道密钥 --
@@ -1818,7 +1818,7 @@ async function loadFree() {
   _mymOk = ok.length; _mymAll = accs.length;
   $('#mymStat').textContent = _mymOk
     ? `${_mymOk} / ${_mymAll} 个账号可用`
-    : 't("k834d37")';
+    : t("k834d37");
   // 分母按泳道分开算：各泳道账号只能调本泳道模型，账号数不能混做分母
   const laneOk = {workbuddy: 0, cline: 0, qoder: 0, zcode: 0};
   for (const a of ok) laneOk[_laneOfAcc(a)]++;
@@ -1842,8 +1842,8 @@ async function loadFree() {
 
 function _regionText(a) {
   // intl = Cline 等国际渠道；global = WorkBuddy 国际版；cn = 国内版
-  if (a.region === 'intl') return 't("t49bfe2")';
-  return a.region === 'global' ? 't("tb2b7bf")' : 't("tfb773e")';
+  if (a.region === 'intl') return t("t49bfe2");
+  return a.region === 'global' ? t("tb2b7bf") : t("tfb773e");
 }
 
 function _mymRender() {
@@ -1852,7 +1852,7 @@ function _mymRender() {
   const cell = m => {
     const cm = m.cm === 0 ? '<span style="color:var(--bad);font-weight:600">限时免费</span>'
       : (typeof m.cm === 'number' ? m.cm + 'x'
-        : (m.ip != null ? `<span title="t("k586288")">$${m.ip} <span style="opacity:.5">in</span> / $${m.op} <span style="opacity:.5">out</span></span>` : '—'));
+        : (m.ip != null ? `<span title=t("k586288")>$${m.ip} <span style="opacity:.5">in</span> / $${m.op} <span style="opacity:.5">out</span></span>` : '—'));
     return `<tr><td><code>${m.id}</code></td><td>${m.name}</td>
       <td>${cm}</td><td>${m.n} / ${_mymLaneOk[m.lane] || 0}</td></tr>`;
   };
@@ -1886,7 +1886,7 @@ async function loadChannelKeys() {
   const k = await api('/api/keys');
   const rows = k.data || [];
   $('#ckProviderList').innerHTML = rows.map(x =>
-    `<option value="${x.provider_id}">${x.provider}${x.auth_kind === 'none' ? 't("kfcdd86")' : ''}</option>`).join('');
+    `<option value="${x.provider_id}">${x.provider}${x.auth_kind === 'none' ? t("kfcdd86") : ''}</option>`).join('');
   const mine = rows.filter(x => x.configured);
   const withKey = mine.filter(x => x.auth_kind !== 'none');
   $('#keyCardTable tbody').innerHTML = (withKey.length ? withKey : mine).map(x => `<tr>
@@ -1903,22 +1903,22 @@ async function saveChannelKey(btn) {
   await busy(btn, async () => {
     const pid = $('#ckProvider').value.trim().toLowerCase();
     const key = $('#ckKey').value.trim();
-    if (!pid) return toast('t("k8b20ba")', false);
+    if (!pid) return toast(t("k8b20ba"), false);
     const r = await api('/api/keys', {method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({provider: pid, key})});
     if (!r.ok) return toast(r.error, false);
     $('#ckProvider').value = ''; $('#ckKey').value = '';
     if (DirtyUI.forms.ck) DirtyUI.forms.ck.paint();
-    toast(pid + 't("k30dd9b")');
+    toast(pid + t("k30dd9b"));
     loadChannelKeys();
   });
 }
 
 async function delKey(pid) {
-  if (!confirm('t("k859494")' + pid + 't("k7b0541")')) return;
+  if (!confirm(t("k859494") + pid + t("k7b0541"))) return;
   const r = await api('/api/keys/' + pid, {method: 'DELETE'});
-  r.ok ? toast(pid + 't("kf34054")') : toast(r.error || 't("t2f0cfd")', false);
+  r.ok ? toast(pid + t("kf34054")) : toast(r.error || t("t2f0cfd"), false);
   loadChannelKeys();
 }
 
@@ -1992,7 +1992,7 @@ let gwState = {enabled: true, port: '', aggregate: true, vision: true};
 // 只读字段一键复制（http 局域网降级 execCommand）
 async function copyField(id, btn) {
   const text = document.getElementById(id).textContent.trim();
-  if (!text || text === '—') return toast('t("k0efd7e")', false);
+  if (!text || text === '—') return toast(t("k0efd7e"), false);
   let done = false;
   try {
     if (navigator.clipboard && window.isSecureContext) {
@@ -2009,30 +2009,30 @@ async function copyField(id, btn) {
     ta.remove();
   }
   toast(done ? `已复制：${text.length > 42 ? text.slice(0, 42) + '…' : text}`
-             : 't("k790857")', done);
+             : t("k790857"), done);
 }
 
 function paintGwSwitch() {
   const b = $('#gwSwitch');
-  b.textContent = gwState.enabled ? 't("k21a342")' : 't("k91db53")';
+  b.textContent = gwState.enabled ? t("k21a342") : t("k91db53");
   b.style.color = gwState.enabled ? 'var(--ok)' : 'var(--bad)';
 }
 
 function paintAggSwitch() {
   const b = $('#aggSwitch');
-  b.textContent = gwState.aggregate ? 't("k1a6c84")' : 't("kbe21e3")';
+  b.textContent = gwState.aggregate ? t("k1a6c84") : t("kbe21e3");
   b.style.color = gwState.aggregate ? 'var(--ok)' : 'var(--dim)';
 }
 
 function paintVisSwitch() {
   const b = $('#visSwitch');
-  b.textContent = gwState.vision ? 't("ke59488")' : 't("kf2832c")';
+  b.textContent = gwState.vision ? t("ke59488") : t("kf2832c");
   b.style.color = gwState.vision ? 'var(--ok)' : 'var(--bad)';
 }
 
 function paintMemSwitch() {
   const b = $('#memSwitch');
-  b.textContent = gwState.memory_inject ? 't("k4300d6")' : 't("k99e1e9")';
+  b.textContent = gwState.memory_inject ? t("k4300d6") : t("k99e1e9");
   b.style.color = gwState.memory_inject ? 'var(--ok)' : 'var(--bad)';
 }
 
@@ -2044,8 +2044,8 @@ async function memSwitchToggle() {
   gwState.memory_inject = !!r.data.memory_inject;
   paintMemSwitch();
   toast(gwState.memory_inject
-    ? 't("k0666aa")'
-    : 't("k0c7321")');
+    ? t("k0666aa")
+    : t("k0c7321"));
 }
 
 // -- 模型容灾组：关键词圈备胎池，模型整体挂掉时自动降级（v0.2.55）--
@@ -2055,13 +2055,13 @@ function renderFbGroups() {
   const rows = fbDraft ?? saved;
   $('#fbCount').textContent = saved.length
     ? `${saved.length} 组 · ${saved.reduce((n, g) => n + (g.count || 0), 0)} 个备胎模型`
-    : 't("kce4f37")';
+    : t("kce4f37");
   const box = $('#fbList');
   box.innerHTML = rows.length ? rows.map((g, i) => `
     <div class="row" style="gap:6px;align-items:center">
-      <input placeholder="t("k3d43cb")" value="${(g.name || '').replace(/"/g, '&quot;')}"
+      <input placeholder=t("k3d43cb") value="${(g.name || '').replace(/"/g, '&quot;')}"
              style="width:36%" oninput="fbEdit(${i},'name',this.value)">
-      <input placeholder="t("k1fd46d")" value="${(g.keyword || '').replace(/"/g, '&quot;')}"
+      <input placeholder=t("k1fd46d") value="${(g.keyword || '').replace(/"/g, '&quot;')}"
              style="flex:1" oninput="fbEdit(${i},'keyword',this.value)">
       <span class="tag">${(fbDraft ? null : g.count) ?? '…'} 个匹配</span>
       <button class="btn sm ghost" onclick="fbDel(${i})">✕</button>
@@ -2091,7 +2091,7 @@ function fbDel(i) {
 }
 async function fbSave(btn) {
   const groups = (fbDraft || []).filter(g => (g.keyword || '').trim());
-  if (!groups.length) { toast('t("ke764f9")', false); return; }
+  if (!groups.length) { toast(t("ke764f9"), false); return; }
   btn.disabled = true;
   const r = await api('/api/settings/gateway', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -2117,8 +2117,8 @@ async function visSwitchToggle() {
   gwState.vision = !!r.data.vision;
   paintVisSwitch();
   toast(gwState.vision
-    ? 't("k4b1418")'
-    : 't("k3101a2")');
+    ? t("k4b1418")
+    : t("k3101a2"));
 }
 
 async function aggSwitchToggle() {
@@ -2129,8 +2129,8 @@ async function aggSwitchToggle() {
   gwState.aggregate = !!r.data.aggregate;
   paintAggSwitch();
   toast(gwState.aggregate
-    ? 't("k649106")'
-    : 't("k80a551")');
+    ? t("k649106")
+    : t("k80a551"));
 }
 
 async function gwSwitchToggle() {
@@ -2143,8 +2143,8 @@ async function gwSwitchToggle() {
   gwState.enabled = !!r.data.enabled;
   paintGwSwitch();
   toast(gwState.enabled
-    ? 't("kb160d5")'
-    : 't("k509cff")');
+    ? t("kb160d5")
+    : t("k509cff"));
 }
 
 // -- 11128 取证：留存列表 + 探针 ---------------------------------------------
@@ -2174,7 +2174,7 @@ async function delDenial(name) {
 
 async function probeRun(btn) {
   const raw = $('#probeInput').value.trim();
-  if (!raw) return toast('t("k2f8856")', false);
+  if (!raw) return toast(t("k2f8856"), false);
   let msgs;
   try {
     const parsed = JSON.parse(raw);
@@ -2185,12 +2185,12 @@ async function probeRun(btn) {
     msgs = [{role: 'user', content: raw}];
   }
   btn.disabled = true;
-  $('#probeOut').textContent = 't("tbf0535")';
+  $('#probeOut').textContent = t("tbf0535");
   const r = await api('/api/probe', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({messages: msgs})});
   btn.disabled = false;
-  if (!r.ok) { $('#probeOut').textContent = 't("k567edc")' + r.error; return; }
+  if (!r.ok) { $('#probeOut').textContent = t("k567edc") + r.error; return; }
   const d = r.data;
   $('#probeOut').textContent = d.denied
     ? `⛔ 403 被拒（${d.upstream_code || d.status}，${d.latency_ms}ms）——这段内容就是指纹`
@@ -2209,7 +2209,7 @@ async function panelKeySave(btn) {
     localStorage.setItem('wbspyPanelKey', v);      // 本浏览器立刻记住，免输
     $('#pkInput').value = '';
     paintPanelKey(!!v);
-    toast(v ? 't("kf817e0")' : 't("k5e2217")');
+    toast(v ? t("kf817e0") : t("k5e2217"));
   });
 }
 async function panelKeyClear(btn) {
@@ -2222,11 +2222,11 @@ async function panelKeyClear(btn) {
     if (!r.ok) return toast(r.error, false);
     localStorage.removeItem('wbspyPanelKey');
     paintPanelKey(false);
-    toast('t("k698439")');
+    toast(t("k698439"));
   });
 }
 function paintPanelKey(on) {
-  $('#pkStateTag').textContent = on ? 't("k0cf4c6")' : 't("k46438a")';
+  $('#pkStateTag').textContent = on ? t("k0cf4c6") : t("k46438a");
   $('#pkStateTag').style.color = on ? 'var(--ok)' : 'var(--dim)';
 }
 async function panelKeyLoad() {
@@ -2237,7 +2237,7 @@ async function panelKeyLoad() {
 async function gwPortSave(btn) {
   await busy(btn, async () => {
     const v = $('#gwPortInput').value.trim();
-    if (!v) return toast('t("kff613c")', false);
+    if (!v) return toast(t("kff613c"), false);
     const r = await api('/api/settings/gateway', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
@@ -2275,16 +2275,16 @@ function _pollFp() {
   }
   return JSON.stringify(b);
 }
-DirtyUI.make('poll', 'pollSaveBtn', 'pollCleanTag', _pollFp, 't("kbedada")');
+DirtyUI.make('poll', 'pollSaveBtn', 'pollCleanTag', _pollFp, t("kbedada"));
 watchDirty(DirtyUI.forms.poll, 'pollMode, pollPreset, pollCustom, pollDaily, pollNotify');
-DirtyUI.make('thr', 'thrSaveBtn', 'thrCleanTag', () => $('#thrInput').value, 't("ka085d0")');
+DirtyUI.make('thr', 'thrSaveBtn', 'thrCleanTag', () => $('#thrInput').value, t("ka085d0"));
 watchDirty(DirtyUI.forms.thr, 'thrInput');
-DirtyUI.make('gwKey', 'gwKeySaveBtn', 'gwKeyCleanTag', () => $('#gwKeyInput').value.trim(), 't("kbe38ac")');
+DirtyUI.make('gwKey', 'gwKeySaveBtn', 'gwKeyCleanTag', () => $('#gwKeyInput').value.trim(), t("kbe38ac"));
 watchDirty(DirtyUI.forms.gwKey, 'gwKeyInput');
-DirtyUI.make('gwPort', 'gwPortSaveBtn', 'gwPortCleanTag', () => $('#gwPortInput').value.trim(), 't("kda87b8")');
+DirtyUI.make('gwPort', 'gwPortSaveBtn', 'gwPortCleanTag', () => $('#gwPortInput').value.trim(), t("kda87b8"));
 watchDirty(DirtyUI.forms.gwPort, 'gwPortInput');
 DirtyUI.make('ck', 'ckSaveBtn', 'ckCleanTag',
-  () => $('#ckProvider').value.trim() + '\u0000' + $('#ckKey').value.trim(), 't("k07d554")');
+  () => $('#ckProvider').value.trim() + '\u0000' + $('#ckKey').value.trim(), t("k07d554"));
 watchDirty(DirtyUI.forms.ck, 'ckProvider, ckKey');
 
 loadChannels();

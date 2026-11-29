@@ -60,17 +60,23 @@ def main() -> None:
             # ---- script 段：中文字符串字面量 → t("key")（双/单引号都处理）----
             def js_repl(m: re.Match) -> str:
                 nonlocal new_js
-                q, raw = m.group(1), m.group(2)
-                try:
-                    text = raw.encode().decode("unicode_escape")
-                except UnicodeDecodeError:
+                raw = m.group(2)
+                if "\\" in raw:
+                    # 只还原常见转义；不能用 unicode_escape——它按 latin-1
+                    # 解码，中文直接变乱码（v0.2.72 乱码事故的根因）
+                    text = (raw.replace('\\"', '"').replace("\\'", "'")
+                             .replace("\\n", "\n").replace("\\t", "\t")
+                             .replace("\\\\", "\\"))
+                else:
                     text = raw
                 if "%s" in text or "${" in text:
                     return m.group(0)          # 占位/插值串：人工处理
                 k = key_for(text, seen)
                 table[k] = text
                 new_js += 1
-                return f'{q}t("{k}"){q}'
+                # 整个引号字面量换成调用——保留引号会变成「字符串里含调用
+                # 文本」，界面上直接显示 t("k…")（v0.2.72 显示事故的根因）
+                return f't("{k}")'
 
             parts[i + 1] = re.sub(
                 r'(["\'])((?:[^"\'\\\n]|\\.)*[\u4e00-\u9fff]'
@@ -79,10 +85,16 @@ def main() -> None:
         elif part != "</script>" and (i == 0 or parts[i - 1] != "<script>"):
             # ---- HTML 段（含 parts[0]）：开标签 + 中文文本节点 → data-i18n ----
 
-            def tag_repl(m: re.Match) -> str:
+            def tag_repl(m: re.Match, seg: str) -> str:
                 nonlocal new_html
                 tag, pre, text, post = m.group(1), m.group(2), m.group(3), m.group(4)
                 if "data-i18n" in tag or "${" in text:
+                    return m.group(0)
+                # 属性值守卫：data-tip="…<b>中文</b>…" 这类「属性里带标签」
+                # 的写法，注入 data-i18n="key" 会在属性值里引入裸引号，
+                # HTML 从引号处提前闭合、后半截标签全变文本堆叠渲染
+                # （v0.2.72 重叠事故根因）。行内引号数为奇 = 正处于属性值内。
+                if seg[:m.start()].count('"') % 2 == 1:
                     return m.group(0)
                 k = key_for(text.strip(), seen)
                 table[k] = text.strip()
@@ -95,7 +107,7 @@ def main() -> None:
             parts[i] = re.sub(
                 r'(<[a-zA-Z][^<>]*>)'
                 r'(\s*)([^<>\n]*[\u4e00-\u9fff][^<>\n]*)(\s*)<',
-                tag_repl, parts[i])
+                lambda m, seg=parts[i]: tag_repl(m, seg), parts[i])
 
     src = "".join(parts)
 
@@ -121,6 +133,7 @@ def main() -> None:
         "  var tbl = I18N[I18N.lang];\n"
         "  return (tbl && tbl[key]) || s;\n"
         "};\n"
+        "window.t = function (key) { return I18N.t(key); };   // 全局别名（页面脚本直接调 t()）\n"
         "// 静态文本替换（lang=zh 时原文即中文，无需动 DOM）\n"
         "I18N.applyStatic = function (root) {\n"
         "  if (I18N.lang === 'zh') return;\n"

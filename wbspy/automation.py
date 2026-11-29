@@ -182,6 +182,12 @@ def run_all(documents: list[Document], log: Callable[[str], None] = print) -> di
         lines.append(f"{time.strftime('%H:%M:%S')}  {msg}")
         log(msg)
 
+    if not documents:
+        # 空池直接跳过：不跑、不推送、不留「0/0 完成」的历史条目
+        # （免得日志里像跑过一轮，实际什么都没做）
+        _log("账号池为空，本轮签到跳过")
+        return out
+
     for doc in documents:
         out[doc.uid] = run_once(doc, _log)
     _notify(out, _log)
