@@ -2,6 +2,14 @@
 
 全部 notable 变更按版本倒序记录。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.2.74] — 2026-11-29
+
+### 增强
+- **connectToken 到期前主动重连**：edge-sync 泵在 connectToken 过期前（renewBeforeMs，缺省提前 120s）优雅退出会话，worker 立即重新走四步拿新 token——每 30 分钟一次的「服务端踢线」报错重连变成无感重连。
+- **云端会话授权入口（面板）**：账号表新增「云端」列——未授权账号一键「云端授权」（输手机号收验证码 → 换 azp=console token 落盘，约 28 天有效 + 自动续期）；新端点 `POST /api/cloud/sms/send`、`POST /api/cloud/sms/exchange`。
+- **手机指令通道接云端会话详情**：`wb:conversations:get` 对非本地 id 改走桌面端平权的 `/console/as/conversations/{id}`（需先做上述授权），本地 auto-* 合成会话不变。
+
+
 ## [0.2.73] — 2026-11-29
 
 ### 增强

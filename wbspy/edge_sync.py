@@ -419,6 +419,14 @@ def make_default_handlers(pool, log: Callable[[str], None] = print,
             })
         return {"success": True, "conversations": items, "hasMore": False}
 
+    def _cloud_convs():
+        """首个做过云端授权（azp=console token）的账号 → CloudConversations。"""
+        from .cloud_sessions import CloudConversations, _console_fields
+        for d in pool.documents.values():
+            if _console_fields(d)[0]:
+                return CloudConversations(doc=d)
+        return None
+
     def conversations_get(cmd: dict) -> dict:
         args = cmd.get("args") or []
         cid = str(args[0].get("id") or args[0].get("conversationId") or ""
@@ -440,6 +448,17 @@ def make_default_handlers(pool, log: Callable[[str], None] = print,
                                      entry.get("log") or [])
                                  or "（无日志）"}]}
                     break
+        elif cid:
+            # 云端真实会话 id（convmsg/notify 通道积累或网页端复制）→
+            # 用 azp=console token 走桌面端平权 CRUD 取详情
+            cc = _cloud_convs()
+            if cc is not None:
+                try:
+                    conv = cc.get(cid)
+                except Exception as exc:
+                    log(f"[mobile] 云端会话 {cid[:16]}… 获取失败：{exc}")
+            else:
+                log("[mobile] 云端会话需要先做短信授权（面板账号页）")
         return {"success": True, "conversation": conv, "messages":
                 (conv or {}).get("messages", [])}
 
@@ -781,7 +800,8 @@ class MobileGateway:
             # 模型目录预热：wb:models:list 冷缓存要逐账号打上游，会超手机超时
             threading.Thread(target=lambda: self._models_prewarm(),
                              daemon=True, name="mobile-models-prewarm").start()
-            self._pump(ws, doc, dev, devices_channel, heartbeat_s, outbox)
+            self._pump(ws, doc, dev, devices_channel, heartbeat_s, outbox,
+                       cred_deadline=self._renew_deadline(cred))
         finally:
             ws.close()
             with self._lock:
@@ -789,15 +809,40 @@ class MobileGateway:
             self._account_status(doc.uid, connected=False)
 
     @staticmethod
+    def _renew_deadline(cred: dict) -> float:
+        """connectToken 的「最后安全使用时刻」(ms epoch)。
+
+        connectToken 约 30 分钟有效，renewBeforeMs 提醒提前量（桌面端实测
+        120s）。wbspy 不做平滑续期（credentials 无刷新端点），而是到期前
+        优雅退出会话 → worker 循环立刻重新走四步拿新 token——表现为一次
+        无感重连，而不是服务端踢线后的报错重连。
+        """
+        if not isinstance(cred, dict):
+            return 0.0
+        expires_ms = (cred.get("expiresAt") or cred.get("expiredAt") or 0)
+        if not expires_ms and cred.get("expiresIn"):
+            expires_ms = time.time() * 1000 + float(cred["expiresIn"]) * 1000
+        if not expires_ms:
+            return 0.0                            # 服务端没给过期信息 → 不主动断
+        margin = float(cred.get("renewBeforeMs") or 120_000)
+        return float(expires_ms) - max(margin, 30_000)
+
+    @staticmethod
     def _heartbeat_payload(dev: dict, event: str = EVENT_DEVICE_ONLINE) -> dict:
         return {"type": event, "deviceId": dev["device_id"],
                 "clientType": "desktop", "ts": int(time.time() * 1000)}
 
     def _pump(self, ws: CentrifugeWs, doc, dev: dict,
-              devices_channel: str, heartbeat_s: float, outbox=None) -> None:
+              devices_channel: str, heartbeat_s: float, outbox=None,
+              cred_deadline: float = 0.0) -> None:
         """单线程事件循环：心跳计时 + 指令分发 + 回执，stop/断线即退。"""
         next_beat = time.time() + heartbeat_s
         while not self._stop.is_set():
+            if cred_deadline and time.time() * 1000 >= cred_deadline:
+                # connectToken 快过期：主动退出（worker 会立刻重连拿新 token），
+                # 把服务端 3026 token 过期踢线变成一次无感重连
+                self.log(f"[mobile] {doc.uid[:8]}… connectToken 即将到期，主动重连")
+                return
             remaining = next_beat - time.time()
             if remaining <= 0:
                 ws.publish(devices_channel, self._heartbeat_payload(dev))

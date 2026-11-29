@@ -4736,6 +4736,47 @@ class TestEdgeSync(unittest.TestCase):
         self.assertEqual(seen.get("cmd", {}).get("type"), "wb:models:list")
         self.assertIs(seen.get("outbox"), outbox, "指令线程未拿到会话 outbox")
 
+    def test_pump_exits_before_connect_token_expiry(self):
+        """connectToken 到期前泵要主动退出（worker 立即重连拿新 token），
+        不等服务端踢线报错。"""
+        from unittest.mock import Mock
+        from wbspy.edge_sync import MobileGateway
+
+        gw = MobileGateway(Mock(), log=lambda *_: None)
+        gw._stop = __import__("threading").Event()
+
+        class FakeWs:
+            def publish(self, *a, **k):
+                return {}
+            def next_message(self, timeout):
+                raise WsTimeout("tick")
+
+        doc = Mock()
+        doc.uid = "u-2"
+        # deadline 已过 → 第一圈就退出，不派发任何指令
+        gw._pump(FakeWs(), doc, {"device_id": "d"}, "user:u:devices",
+                 30.0, None, cred_deadline=time.time() * 1000 - 1)
+        # deadline 未到 → 正常跑（用 stop 事件结束）
+        gw._stop.set()
+        gw._pump(FakeWs(), doc, {"device_id": "d"}, "user:u:devices",
+                 30.0, None, cred_deadline=time.time() * 1000 + 600_000)
+
+    def test_renew_deadline_from_credentials(self):
+        """_renew_deadline：expiresAt - renewBeforeMs（下限 30s）；无过期信息回 0。"""
+        from wbspy.edge_sync import MobileGateway
+        now = time.time() * 1000
+        d = MobileGateway._renew_deadline({
+            "expiresAt": now + 1_800_000, "renewBeforeMs": 120_000})
+        self.assertAlmostEqual(d, now + 1_680_000, delta=5_000)
+        # expiresIn 秒 → 换算
+        d2 = MobileGateway._renew_deadline({"expiresIn": 1800})
+        self.assertAlmostEqual(d2, now + 1_680_000, delta=5_000)
+        # 无信息 → 0（不主动断）
+        self.assertEqual(MobileGateway._renew_deadline({}), 0.0)
+        # renewBefore 缺省 120s
+        d3 = MobileGateway._renew_deadline({"expiresAt": now + 600_000})
+        self.assertAlmostEqual(d3, now + 480_000, delta=5_000)
+
     def test_mobile_full_log_toggle(self):
         """config gateway.mobile_log_full：开→实时日志记手机对话全文；默认关。"""
         from unittest.mock import patch

@@ -352,6 +352,9 @@ def create_web_app(pool: AccountPool, api_key: str = "", port: int | None = None
                 # 「查询余额」落盘的积分缓存（None = 从未查询）
                 "credits": total if isinstance(total, (int, float))
                            and not isinstance(total, bool) else None,
+                # 云端会话授权状态（azp=console token 是否已落盘）
+                "console_ready": bool(
+                    ((d.raw.get("auth") or {}).get("consoleToken"))),
             })
         # 组内按用户拖拽保存的顺序返回（组间保持原顺序）——前端展示顺序
         # 即拖拽基准，拖完 POST 回来即可
@@ -478,6 +481,57 @@ def create_web_app(pool: AccountPool, api_key: str = "", port: int | None = None
         pool.invalidate_model_cache()
         app.state.model_cached_at = 0.0
         return _ok()
+
+    # -- 云端会话授权（azp=console token，短信验证码换取） ---------------------
+
+    def _workbuddy_doc(uid: str):
+        """按 uid 找 workbuddy 泳道账号（云端会话 CRUD 只在国渠泳道）。"""
+        for d in load_accounts():
+            if d.uid == uid and (d.channel_id or "").startswith("buddy"):
+                return d
+        for d in load_accounts():                 # 兜底：不限渠道（global 同端点）
+            if d.uid == uid:
+                return d
+        return None
+
+    @app.post("/api/cloud/sms/send")
+    async def cloud_sms_send(request: Request):
+        from .cloud_sessions import send_sms
+        body = await request.json()
+        phone = str((body or {}).get("phone") or "").strip()
+        if not phone:
+            raise HTTPException(400, "缺少手机号")
+        try:
+            data = send_sms(phone)
+        except Exception as exc:
+            raise HTTPException(502, str(exc))
+        _log(f"云端授权：验证码已下发 {phone[:3]}****{phone[-4:]}"
+             f"（约 {data.get('expiresIn', 300)}s 内有效）")
+        return _ok(data)
+
+    @app.post("/api/cloud/sms/exchange")
+    async def cloud_sms_exchange(request: Request):
+        from .cloud_sessions import apply_console_fields, exchange_sms_token
+        from .store import save_account
+        body = await request.json()
+        uid = str((body or {}).get("uid") or "").strip()
+        phone = str((body or {}).get("phone") or "").strip()
+        code = str((body or {}).get("code") or "").strip()
+        doc = _workbuddy_doc(uid)
+        if doc is None:
+            raise HTTPException(404, "账号不存在")
+        if not (phone and code):
+            raise HTTPException(400, "缺少手机号或验证码")
+        try:
+            fields = exchange_sms_token(phone, code)
+        except Exception as exc:
+            raise HTTPException(502, str(exc))
+        apply_console_fields(doc, fields)
+        save_account(doc)
+        pool.refresh_documents(load_accounts())
+        _log(f"云端授权成功：「{doc.label()}」console token 已落盘"
+             f"（约 28 天有效，可自动续期）")
+        return _ok({"uid": uid, "expires_at": fields.get("consoleExpiresAt")})
 
     # -- 自动化 ---------------------------------------------------------------
 
