@@ -25,14 +25,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.client_payload.tag || github.ref }}
+          fetch-depth: 0                  # rebase 回推需要历史
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium
       - name: 安装依赖
         run: |
           pip install -e .          # wbspy 运行依赖（fastapi/uvicorn/requests/wasmtime）
           pip install playwright
           playwright install --with-deps chromium
+      - name: 安装 emoji / CJK 字体（截图不再豆腐块）
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-color-emoji fonts-noto-cjk
       - name: 自动截图 + 更新 README
         run: python tools/screenshot.py
       - name: 有变化才回推 main（[skip ci] 防自触发）
@@ -46,6 +56,14 @@ jobs:
           fi
           TAG="${{ github.event.client_payload.tag || github.ref_name }}"
           git commit -m "docs: 发版自动截图 $TAG [skip ci]"
-          # checkout 的是 tag，远端 main 可能已前进（如 CI 修复提交）→ rebase 后再推
-          git pull --rebase origin main
+          # checkout 的是 tag，远端 main 可能已前进（发版提交/CI 修复）。
+          # rebase 遇截图 PNG 二进制会硬冲突（add/add 无合并基）——
+          # 自动以「本轮截图版」解决（rebase 语义：theirs = 被重放的本轮提交）。
+          git fetch origin main
+          if ! git rebase origin/main; then
+            git diff --name-only --diff-filter=U \
+              | xargs -r git checkout --theirs --
+            git add -A
+            GIT_EDITOR=true git rebase --continue
+          fi
           git push origin HEAD:main

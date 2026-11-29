@@ -35,7 +35,7 @@ TABS: dict[str, tuple[str, str]] = {
     "hide":      ("hide.png",      "屏蔽（对话渠道一键下架）"),
     "changelog": ("changelog.png", "更新日志"),
     "diag":      ("diag.png",      "诊断"),
-    "lite":      ("lite.png",      "瘦客户端 /lite（手机友好三屏）"),
+    "lite":      ("lite.png",      "瘦客户端 /lite（手机友好四屏：状态/聊天/签到/官方会话）"),
 }
 HERO = ("login", "login.png", "登录渠道墙（13 家渠道扫码登录）")
 
@@ -152,6 +152,8 @@ def update_readme(readme: Path) -> bool:
     # 折叠块后可能残留旧的说明行（斜体注释），清理紧随其后的旧斜体行
     updated = re.sub(
         r"\n\*[^*\n]*以上为演示数据截图\*。?", "", updated)
+    # new_block 尾部带一个换行，反复运行会在段后累积空行——压回固定两个
+    updated = re.sub(r"(<!-- screenshots:end -->)\n{3,}", r"\1\n\n", updated)
     if updated != text:
         readme.write_text(updated, encoding="utf-8")
         return True

@@ -2,6 +2,12 @@
 
 全部 notable 变更按版本倒序记录。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.2.81] — 2026-11-29
+
+### 增强
+- **截图 bot 三处优化**：① CI 加装 Noto Color Emoji / Noto CJK 字体，截图不再出「豆腐块」；② 回推 main 的 rebase 遇截图 PNG 二进制冲突时自动以本轮截图解决（不再人工干预）；③ pip 与 Playwright 浏览器缓存，省每轮约 1 分钟重复安装。
+- **README 预览段更新幂等**：修复每跑一次截图就多塞一个空行的问题（顺手清掉历史累积）；lite 描述更正为「四屏（状态/聊天/签到/官方会话）」。
+
 ## [0.2.80] — 2026-11-29
 
 ### 增强
