@@ -46,4 +46,6 @@ jobs:
           fi
           TAG="${{ github.event.client_payload.tag || github.ref_name }}"
           git commit -m "docs: 发版自动截图 $TAG [skip ci]"
+          # checkout 的是 tag，远端 main 可能已前进（如 CI 修复提交）→ rebase 后再推
+          git pull --rebase origin main
           git push origin HEAD:main
